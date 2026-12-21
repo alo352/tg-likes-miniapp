@@ -4,12 +4,18 @@ import json
 import os
 import sys
 import time
+from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 
 import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+
+try:
+    import redis.asyncio as redis_async
+except ImportError:
+    redis_async = None
 
 app = FastAPI()
 
@@ -25,6 +31,12 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 LIKES_API_URL = os.getenv("LIKES_API_URL", "https://api.freefirelike.com/like").strip()
 LIKES_API_KEY = os.getenv("LIKES_API_KEY", "").strip()
 ALERT_CHAT_ID = os.getenv("ALERT_CHAT_ID", "").strip()
+REDIS_URL = (
+    os.getenv("REDIS_URL")
+    or os.getenv("KV_URL")
+    or os.getenv("UPSTASH_REDIS_URL")
+    or ""
+).strip()
 
 try:
     COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))  # 24 соат
@@ -36,15 +48,29 @@ try:
 except ValueError:
     MAX_ORDERS_PER_UID = 2
 
-# Эзоҳ: дар Vercel serverless ҳангоми cold start ин луғат тоза мешавад.
-# Барои нигоҳдории доимӣ Upstash Redis ё Postgres-ро истифода баред.
+# Fallback дар хотира (агар REDIS_URL танзим нашуда бошад ё дастнорас бошад)
 order_history: dict[str, list[float]] = {}
+daily_likes_memory: dict[str, int] = {}
+_redis_client = None
 
 
 class OrderRequest(BaseModel):
     uid: str
     pack: int = 100
     initData: str
+
+
+def get_redis_client():
+    global _redis_client
+    if not REDIS_URL or redis_async is None:
+        return None
+    if _redis_client is None:
+        _redis_client = redis_async.from_url(REDIS_URL, decode_responses=True)
+    return _redis_client
+
+
+def _day_key() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 def verify_init_data(init_data: str, bot_token: str) -> dict:
@@ -76,12 +102,34 @@ def verify_init_data(init_data: str, bot_token: str) -> dict:
         return {}
 
 
-def check_cooldown(uid: str) -> None:
-    """Санҷиши лимит: то MAX_ORDERS_PER_UID (2 бор) дар 24 соат ТАНҲО барои UID."""
+async def get_recent_uid_timestamps(uid: str) -> list[float]:
     now = time.time()
+    client = get_redis_client()
+    if client is not None:
+        try:
+            key = f"ff_likes:uid:{uid}"
+            raw_items = await client.lrange(key, 0, -1)
+            timestamps: list[float] = []
+            for item in raw_items:
+                try:
+                    ts = float(item)
+                    if (now - ts) < COOLDOWN_SECONDS:
+                        timestamps.append(ts)
+                except (TypeError, ValueError):
+                    continue
+            return timestamps
+        except Exception as exc:
+            print(f"Redis read error: {exc}", file=sys.stderr)
+
     timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
     order_history[uid] = timestamps
+    return timestamps
 
+
+async def check_cooldown(uid: str) -> None:
+    """Санҷиши лимит: то MAX_ORDERS_PER_UID (2 бор) дар 24 соат ТАНҲО барои UID."""
+    now = time.time()
+    timestamps = await get_recent_uid_timestamps(uid)
     if len(timestamps) >= MAX_ORDERS_PER_UID:
         oldest = timestamps[0]
         remaining_min = max(1, int((COOLDOWN_SECONDS - (now - oldest)) // 60))
@@ -91,12 +139,46 @@ def check_cooldown(uid: str) -> None:
         )
 
 
-def mark_cooldown(uid: str) -> None:
-    """Танҳо пас аз фиристодани воқеии лайк вақти фармоишро барои UID сабт мекунад."""
+async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
+    """Сабти фармоиш ва зиёд кардани омори рӯзонаи лайкҳо дар Redis (ё хотира)."""
     now = time.time()
+    day = _day_key()
+    client = get_redis_client()
+
+    if client is not None:
+        try:
+            uid_key = f"ff_likes:uid:{uid}"
+            raw_items = await client.lrange(uid_key, 0, -1)
+            valid_ts = [
+                str(ts)
+                for item in raw_items
+                for ts in [float(item)]
+                if (now - ts) < COOLDOWN_SECONDS
+            ]
+            valid_ts.append(str(now))
+
+            pipe = client.pipeline()
+            pipe.delete(uid_key)
+            pipe.rpush(uid_key, *valid_ts)
+            pipe.expire(uid_key, COOLDOWN_SECONDS)
+
+            day_key = f"ff_likes:day:{day}"
+            pipe.incrby(day_key, likes_given)
+            pipe.expire(day_key, 172800)  # 48 соат
+
+            results = await pipe.execute()
+            used_count = len(valid_ts)
+            daily_total = int(results[3] or likes_given)
+            return used_count, daily_total
+        except Exception as exc:
+            print(f"Redis write error: {exc}", file=sys.stderr)
+
     timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
     timestamps.append(now)
     order_history[uid] = timestamps
+
+    daily_likes_memory[day] = daily_likes_memory.get(day, 0) + likes_given
+    return len(timestamps), daily_likes_memory[day]
 
 
 async def call_likes_api(uid: str, pack: int) -> dict:
@@ -118,13 +200,15 @@ async def call_likes_api(uid: str, pack: int) -> dict:
 
 
 async def send_alert(text: str) -> None:
-    """Фиристодани огоҳинома ба гурӯҳ ё админ (ихтиёрӣ)."""
+    """Фиристодани огоҳинома ба канал ё гурӯҳ."""
     if not BOT_TOKEN or not ALERT_CHAT_ID:
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(url, json={"chat_id": ALERT_CHAT_ID, "text": text})
+            res = await client.post(url, json={"chat_id": ALERT_CHAT_ID, "text": text})
+            if res.status_code >= 400:
+                print(f"Alert HTTP {res.status_code}: {res.text}", file=sys.stderr)
     except Exception as exc:
         print(f"Alert error: {exc}", file=sys.stderr)
 
@@ -140,8 +224,7 @@ async def create_order(req: OrderRequest):
         if not uid.isdigit():
             raise HTTPException(status_code=400, detail="Player UID бояд танҳо рақам бошад.")
 
-        # Кулдаун танҳо барои UID санҷида мешавад (то 2 бор дар 24 соат)
-        check_cooldown(uid)
+        await check_cooldown(uid)
 
         try:
             api_data = await call_likes_api(uid, req.pack)
@@ -164,7 +247,6 @@ async def create_order(req: OrderRequest):
             f"status={status} source={server_source} charged={charged}"
         )
 
-        # Агар API лайк надода бошад ё аз backup бо натиҷаи 0 баргардонад, кулдаунро намегузорем
         if likes_given <= 0 or (server_source == "backup" and not charged):
             return {
                 "ok": False,
@@ -175,9 +257,7 @@ async def create_order(req: OrderRequest):
                 "charged": charged,
             }
 
-        # Танҳо дар ҳолати муваффақ вақти фармоишро барои UID сабт мекунем
-        mark_cooldown(uid)
-        used_count = len(order_history.get(uid, []))
+        used_count, daily_total = await record_order_and_stats(uid, likes_given)
 
         await send_alert(
             f"Фармоиши нав!\n"
@@ -185,6 +265,7 @@ async def create_order(req: OrderRequest):
             f"UID: {uid}\n"
             f"Лайк дода шуд: {likes_given}\n"
             f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
+            f"Ҷамъи лайкҳои имрӯз: {daily_total}\n"
             f"Манбаъ: {server_source or 'main'}"
         )
 
@@ -194,6 +275,7 @@ async def create_order(req: OrderRequest):
             "likes_given": likes_given,
             "orders_used": used_count,
             "max_orders": MAX_ORDERS_PER_UID,
+            "daily_likes_total": daily_total,
             "likes_before": api_data.get("LikesbeforeCommand"),
             "likes_after": api_data.get("LikesafterCommand"),
             "daily_remaining": api_data.get("daily_remaining"),
