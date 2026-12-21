@@ -3,111 +3,376 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mini App — Likes</title>
+  <title>FF LIKE SHOP — Dashboard</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
+    :root {
+      --bg: #0f131a;
+      --card: #171d28;
+      --card-2: #1f2736;
+      --text: #f3f6fb;
+      --muted: #9aa6b8;
+      --accent: #2b7fff;
+      --accent-2: #16a34a;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --border: rgba(255,255,255,0.09);
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: 16px;
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--tg-theme-bg-color, #0f1117);
-      color: var(--tg-theme-text-color, #ffffff);
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
     }
-    .card {
-      max-width: 440px;
-      margin: 0 auto;
-      padding: 18px;
-      border-radius: 14px;
-      background: var(--tg-theme-secondary-bg-color, #1b1f2a);
-    }
-    h2 { margin: 0 0 6px; font-size: 20px; }
-    .sub { margin: 0 0 16px; font-size: 13px; color: var(--tg-theme-hint-color, #9aa4b2); }
-    label { display: block; font-size: 13px; margin-bottom: 6px; }
-    input, select, button {
-      width: 100%;
-      padding: 12px;
-      border-radius: 10px;
-      border: 1px solid rgba(255,255,255,0.12);
-      font-size: 15px;
+    .wrap { max-width: 520px; margin: 0 auto; }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 12px;
     }
-    input, select {
-      background: var(--tg-theme-bg-color, #0f1117);
-      color: var(--tg-theme-text-color, #ffffff);
+    .title { font-size: 18px; font-weight: 700; }
+    .badge {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
     }
-    button {
-      border: 0;
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .tab {
+      padding: 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--muted);
       font-weight: 600;
       cursor: pointer;
-      background: var(--tg-theme-button-color, #7c3aed);
-      color: var(--tg-theme-button-text-color, #ffffff);
     }
-    .status {
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    label {
+      display: block;
       font-size: 13px;
-      min-height: 18px;
-      color: var(--tg-theme-hint-color, #9aa4b2);
+      color: var(--muted);
+      margin-bottom: 6px;
     }
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      font-size: 15px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .btn {
+      width: 100%;
+      padding: 13px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: var(--accent);
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-pay { background: var(--accent-2); margin-top: 6px; }
+    .result-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+    }
+    .result-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-weight: 700;
+    }
+    .status-ok { color: #4ade80; }
+    .status-warn { color: #fbbf24; }
+    .status-err { color: #f87171; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+    }
+    .metric .k { font-size: 11px; color: var(--muted); }
+    .metric .v { font-size: 16px; font-weight: 700; margin-top: 3px; }
+    .msg {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .pay-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+    .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h2>Фармоиши Likes</h2>
-    <p class="sub" id="userInfo">Дар ҳоли боргирӣ...</p>
+  <div class="wrap">
+    <div class="top">
+      <div class="title">FF LIKE SHOP 💰</div>
+      <div class="badge" id="userBadge">ID: —</div>
+    </div>
 
-    <label for="uid">Player UID</label>
-    <input id="uid" type="text" inputmode="numeric" placeholder="Масалан: 123456789" />
+    <div class="tabs">
+      <button class="tab active" id="tabLikes" onclick="switchTab('likes')">Лайкҳо</button>
+      <button class="tab" id="tabPay" onclick="switchTab('pay')">Пардохт</button>
+    </div>
 
-    <label for="pack">Баста</label>
-    <select id="pack">
-      <option value="100">100 Likes</option>
-      <option value="500">500 Likes</option>
-      <option value="1000">1000 Likes</option>
-    </select>
+    <!-- БАХШИ ЛАЙКҲО -->
+    <div id="panelLikes">
+      <div class="card">
+        <label for="uidInput">Player UID</label>
+        <input id="uidInput" type="text" inputmode="numeric" placeholder="Масалан: 9097115872" />
 
-    <button id="submitBtn" type="button">Фиристодани дархост</button>
-    <div class="status" id="status"></div>
+        <label for="packSelect">Баста</label>
+        <select id="packSelect" onchange="syncPayPack()">
+          <option value="100" data-stars="50">100 Likes</option>
+          <option value="500" data-stars="220">500 Likes</option>
+          <option value="1000" data-stars="400">1000 Likes</option>
+        </select>
+
+        <button class="btn" id="sendBtn" onclick="submitOrder()">Фиристодани дархост</button>
+      </div>
+
+      <div class="card">
+        <div class="result-box">
+          <div class="result-head">
+            <span>Результат</span>
+            <span id="resStatus" class="status-warn">Интизор</span>
+          </div>
+          <div class="grid">
+            <div class="metric">
+              <div class="k">Номи аккаунт</div>
+              <div class="v" id="resName">—</div>
+            </div>
+            <div class="metric">
+              <div class="k">Илова шуд</div>
+              <div class="v" id="resAdded">0</div>
+            </div>
+            <div class="metric">
+              <div class="k">Лайкҳои пеш</div>
+              <div class="v" id="resBefore">—</div>
+            </div>
+            <div class="metric">
+              <div class="k">Лайкҳои баъд</div>
+              <div class="v" id="resAfter">—</div>
+            </div>
+          </div>
+          <div class="msg" id="resMsg">UID-ро ворид кунед ва дархост фиристед.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- БАХШИ ПАРДОХТ -->
+    <div id="panelPay" class="hidden">
+      <div class="card">
+        <label for="payPackSelect">Баста барои пардохт</label>
+        <select id="payPackSelect" onchange="syncLikesPack()">
+          <option value="100" data-stars="50">100 Likes — 50 ⭐</option>
+          <option value="500" data-stars="220">500 Likes — 220 ⭐</option>
+          <option value="1000" data-stars="400">1000 Likes — 400 ⭐</option>
+        </select>
+
+        <div class="pay-row">
+          <span>Telegram Stars</span>
+          <strong id="starsPrice">50 ⭐</strong>
+        </div>
+        <div class="pay-row">
+          <span>Кодекси фармоиш</span>
+          <strong id="payCode">—</strong>
+        </div>
+
+        <button class="btn btn-pay" onclick="requestStarsInvoice()">Пардохт бо Telegram Stars</button>
+        <div class="msg">
+          Барои корт/ҳамёнҳои маҳаллӣ: расидро ба админ фиристед ва пас аз тасдиқ бастаро дар бахши <b>Лайкҳо</b> фаъол кунед.
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
-    const tg = window.Telegram.WebApp;
-    tg.ready();
-    tg.expand();
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (u && u.id) {
+        document.getElementById("userBadge").textContent =
+          (u.username ? "@" + u.username + " · " : "") + "ID: " + u.id;
+      }
+    }
 
-    const user = tg.initDataUnsafe?.user;
-    document.getElementById("userInfo").textContent = user
-      ? `Корбар: ${user.first_name || ""} (ID: ${user.id})`
-      : "Дар беруни Telegram кушода шудааст";
+    function switchTab(tab) {
+      const isLikes = tab === "likes";
+      document.getElementById("panelLikes").classList.toggle("hidden", !isLikes);
+      document.getElementById("panelPay").classList.toggle("hidden", isLikes);
+      document.getElementById("tabLikes").classList.toggle("active", isLikes);
+      document.getElementById("tabPay").classList.toggle("active", !isLikes);
+    }
 
-    const API_URL = "/api/order";
+    function updatePriceLabel() {
+      const sel = document.getElementById("payPackSelect");
+      const stars = sel.options[sel.selectedIndex].dataset.stars;
+      document.getElementById("starsPrice").textContent = stars + " ⭐";
+    }
 
-    document.getElementById("submitBtn").addEventListener("click", async () => {
-      const uid = document.getElementById("uid").value.trim();
-      const pack = document.getElementById("pack").value;
-      const status = document.getElementById("status");
+    function syncPayPack() {
+      document.getElementById("payPackSelect").value = document.getElementById("packSelect").value;
+      updatePriceLabel();
+    }
+
+    function syncLikesPack() {
+      document.getElementById("packSelect").value = document.getElementById("payPackSelect").value;
+      updatePriceLabel();
+    }
+
+    function setResult({ state, textClass, name, before, after, added, msg }) {
+      const st = document.getElementById("resStatus");
+      st.textContent = state;
+      st.className = textClass;
+      document.getElementById("resName").textContent = name ?? "—";
+      document.getElementById("resBefore").textContent = before ?? "—";
+      document.getElementById("resAfter").textContent = after ?? "—";
+      document.getElementById("resAdded").textContent = added ?? "0";
+      document.getElementById("resMsg").textContent = msg ?? "";
+    }
+
+    function requestStarsInvoice() {
+      const uid = document.getElementById("uidInput").value.trim();
+      const pack = Number(document.getElementById("payPackSelect").value);
+      const stars = Number(
+        document.getElementById("payPackSelect").selectedOptions[0].dataset.stars
+      );
+      if (!/^\d{5,15}$/.test(uid)) {
+        switchTab("likes");
+        setResult({
+          state: "Хато",
+          textClass: "status-err",
+          msg: "Аввал Player UID-и дуруст (5–15 рақам) ворид кунед."
+        });
+        return;
+      }
+      const code = "FF-" + uid.slice(-4) + "-" + pack + "-" + Date.now().toString().slice(-4);
+      document.getElementById("payCode").textContent = code;
+
+      if (tg && typeof tg.sendData === "function") {
+        tg.sendData(JSON.stringify({ action: "stars_invoice", uid, pack, stars, code }));
+      }
+    }
+
+    async function submitOrder() {
+      const uid = document.getElementById("uidInput").value.trim();
+      const pack = Number(document.getElementById("packSelect").value);
+      const initData = tg ? tg.initData : "";
 
       if (!/^\d{5,15}$/.test(uid)) {
-        status.textContent = "UID-ро дуруст ворид кунед (танҳо рақам).";
+        setResult({
+          state: "Хато",
+          textClass: "status-err",
+          msg: "Player UID бояд аз 5 то 15 рақам бошад."
+        });
         return;
       }
 
-      status.textContent = "Дар ҳоли фиристодан...";
+      const btn = document.getElementById("sendBtn");
+      btn.disabled = true;
+      setResult({
+        state: "Дар раванд...",
+        textClass: "status-warn",
+        name: "Санҷиш...",
+        msg: "Дархост ба сервер ва API фиристода шуда истодааст..."
+      });
+
       try {
-        const res = await fetch(API_URL, {
+        const res = await fetch("/api/order", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            uid,
-            pack: Number(pack),
-            initData: tg.initData || ""
-          })
+          body: JSON.stringify({ uid, pack, initData })
         });
         const data = await res.json();
-        status.textContent = res.ok ? (data.message || "Қабул шуд!") : (data.detail || data.error || "Хато рух дод.");
+
+        const playerName =
+          data.player_name || data.nickname || data.account_name || ("UID " + uid);
+        const beforeVal = data.likes_before ?? "—";
+        const afterVal = data.likes_after ?? "—";
+        const addedVal = data.likes_given ?? 0;
+
+        if (res.ok && data.ok) {
+          setResult({
+            state: "Муваффақ",
+            textClass: "status-ok",
+            name: playerName,
+            before: beforeVal,
+            after: afterVal,
+            added: "+" + addedVal,
+            msg: data.message || "Лайкҳо бомуваффақият фиристода шуданд."
+          });
+        } else {
+          setResult({
+            state: res.status === 429 ? "Лимит (429)" : "Рад шуд",
+            textClass: res.status === 429 ? "status-warn" : "status-err",
+            name: playerName,
+            before: beforeVal,
+            after: afterVal,
+            added: addedVal,
+            msg: data.detail || data.message || "Фармоиш анҷом нашуд."
+          });
+        }
       } catch (e) {
-        status.textContent = "Пайвастшавӣ ба сервер нашуд.";
+        setResult({
+          state: "Хатои шабака",
+          textClass: "status-err",
+          msg: "Пайвастшавӣ бо сервер қатъ шуд."
+        });
+      } finally {
+        btn.disabled = false;
       }
-    });
+    }
+
+    updatePriceLabel();
   </script>
 </body>
 </html>
