@@ -27,10 +27,12 @@ LIKES_API_KEY = os.getenv("LIKES_API_KEY", "").strip()
 ALERT_CHAT_ID = os.getenv("ALERT_CHAT_ID", "").strip()
 
 try:
-    COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))
+    COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))  # 24 соат
 except ValueError:
     COOLDOWN_SECONDS = 86400
 
+# Эзоҳ: дар Vercel serverless ҳангоми cold start ин луғат тоза мешавад.
+# Барои нигоҳдории доимӣ Upstash Redis ё Postgres-ро истифода баред.
 last_orders: dict[str, float] = {}
 
 
@@ -41,6 +43,7 @@ class OrderRequest(BaseModel):
 
 
 def verify_init_data(init_data: str, bot_token: str) -> dict:
+    """Санҷиши амниятии initData аз Telegram WebApp."""
     if not init_data or not bot_token:
         raise HTTPException(status_code=401, detail="initData ё BOT_TOKEN мавҷуд нест")
 
@@ -68,30 +71,26 @@ def verify_init_data(init_data: str, bot_token: str) -> dict:
         return {}
 
 
-def check_cooldown(user_id: int | str | None, uid: str) -> None:
+def check_cooldown(uid: str) -> None:
+    """Санҷиши кулдауни 24-соата ТАНҲО барои UID."""
     now = time.time()
-    keys = [f"uid:{uid}"]
-    if user_id is not None:
-        keys.append(f"user:{user_id}")
-
-    for key in keys:
-        last_ts = last_orders.get(key)
-        if last_ts and (now - last_ts) < COOLDOWN_SECONDS:
-            remaining_min = max(1, int((COOLDOWN_SECONDS - (now - last_ts)) // 60))
-            raise HTTPException(
-                status_code=429,
-                detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити 24-соата).",
-            )
+    key = f"uid:{uid}"
+    last_ts = last_orders.get(key)
+    if last_ts and (now - last_ts) < COOLDOWN_SECONDS:
+        remaining_min = max(1, int((COOLDOWN_SECONDS - (now - last_ts)) // 60))
+        raise HTTPException(
+            status_code=429,
+            detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити 24-соата барои ин UID).",
+        )
 
 
-def mark_cooldown(user_id: int | str | None, uid: str) -> None:
-    now = time.time()
-    last_orders[f"uid:{uid}"] = now
-    if user_id is not None:
-        last_orders[f"user:{user_id}"] = now
+def mark_cooldown(uid: str) -> None:
+    """Танҳо пас аз фиристодани воқеии лайк кулдаунро барои UID сабт мекунад."""
+    last_orders[f"uid:{uid}"] = time.time()
 
 
 async def call_likes_api(uid: str, pack: int) -> dict:
+    """Дархости GET ба API-и беруна: https://api.freefirelike.com/like?key=...&uid=..."""
     if not LIKES_API_URL:
         return {"simulated": True, "LikesGivenByAPI": pack, "status": 1}
 
@@ -109,6 +108,7 @@ async def call_likes_api(uid: str, pack: int) -> dict:
 
 
 async def send_alert(text: str) -> None:
+    """Фиристодани огоҳинома ба гурӯҳ ё админ (ихтиёрӣ)."""
     if not BOT_TOKEN or not ALERT_CHAT_ID:
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
@@ -130,7 +130,8 @@ async def create_order(req: OrderRequest):
         if not uid.isdigit():
             raise HTTPException(status_code=400, detail="Player UID бояд танҳо рақам бошад.")
 
-        check_cooldown(user_id, uid)
+        # Кулдаун танҳо барои UID санҷида мешавад
+        check_cooldown(uid)
 
         try:
             api_data = await call_likes_api(uid, req.pack)
@@ -153,6 +154,7 @@ async def create_order(req: OrderRequest):
             f"status={status} source={server_source} charged={charged}"
         )
 
+        # Агар API лайк надода бошад ё аз backup бо натиҷаи 0 баргардонад, кулдаунро намегузорем
         if likes_given <= 0 or (server_source == "backup" and not charged):
             return {
                 "ok": False,
@@ -163,7 +165,8 @@ async def create_order(req: OrderRequest):
                 "charged": charged,
             }
 
-        mark_cooldown(user_id, uid)
+        # Танҳо дар ҳолати муваффақ кулдаунро барои UID сабт мекунем
+        mark_cooldown(uid)
 
         await send_alert(
             f"Фармоиши нав!\n"
