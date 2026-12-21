@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini App — Likes</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--tg-theme-bg-color, #0f1117);
+      color: var(--tg-theme-text-color, #ffffff);
+    }
+    .card {
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 18px;
+      border-radius: 14px;
+      background: var(--tg-theme-secondary-bg-color, #1b1f2a);
+    }
+    h2 { margin: 0 0 6px; font-size: 20px; }
+    .sub { margin: 0 0 16px; font-size: 13px; color: var(--tg-theme-hint-color, #9aa4b2); }
+    label { display: block; font-size: 13px; margin-bottom: 6px; }
+    input, select, button {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.12);
+      font-size: 15px;
+      margin-bottom: 12px;
+    }
+    input, select {
+      background: var(--tg-theme-bg-color, #0f1117);
+      color: var(--tg-theme-text-color, #ffffff);
+    }
+    button {
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--tg-theme-button-color, #7c3aed);
+      color: var(--tg-theme-button-text-color, #ffffff);
+    }
+    .status {
+      font-size: 13px;
+      min-height: 18px;
+      color: var(--tg-theme-hint-color, #9aa4b2);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Фармоиши Likes</h2>
+    <p class="sub" id="userInfo">Дар ҳоли боргирӣ...</p>
+
+    <label for="uid">Player UID</label>
+    <input id="uid" type="text" inputmode="numeric" placeholder="Масалан: 123456789" />
+
+    <label for="pack">Баста</label>
+    <select id="pack">
+      <option value="100">100 Likes</option>
+      <option value="500">500 Likes</option>
+      <option value="1000">1000 Likes</option>
+    </select>
+
+    <button id="submitBtn" type="button">Фиристодани дархост</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    const user = tg.initDataUnsafe?.user;
+    document.getElementById("userInfo").textContent = user
+      ? `Корбар: ${user.first_name || ""} (ID: ${user.id})`
+      : "Дар беруни Telegram кушода шудааст";
+
+    const API_URL = "/api/order";
+
+    document.getElementById("submitBtn").addEventListener("click", async () => {
+      const uid = document.getElementById("uid").value.trim();
+      const pack = document.getElementById("pack").value;
+      const status = document.getElementById("status");
+
+      if (!/^\d{5,15}$/.test(uid)) {
+        status.textContent = "UID-ро дуруст ворид кунед (танҳо рақам).";
+        return;
+      }
+
+      status.textContent = "Дар ҳоли фиристодан...";
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uid,
+            pack: Number(pack),
+            initData: tg.initData || ""
+          })
+        });
+        const data = await res.json();
+        status.textContent = res.ok ? (data.message || "Қабул шуд!") : (data.detail || data.error || "Хато рух дод.");
+      } catch (e) {
+        status.textContent = "Пайвастшавӣ ба сервер нашуд.";
+      }
+    });
+  </script>
+</body>
+</html>
