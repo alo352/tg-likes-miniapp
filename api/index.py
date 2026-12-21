@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -31,6 +31,7 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 LIKES_API_URL = os.getenv("LIKES_API_URL", "https://api.freefirelike.com/like").strip()
 LIKES_API_KEY = os.getenv("LIKES_API_KEY", "").strip()
 ALERT_CHAT_ID = os.getenv("ALERT_CHAT_ID", "").strip()
+ADMIN_KEY = os.getenv("ADMIN_KEY", "").strip()
 REDIS_URL = (
     os.getenv("REDIS_URL")
     or os.getenv("KV_URL")
@@ -48,9 +49,19 @@ try:
 except ValueError:
     MAX_ORDERS_PER_UID = 2
 
+raw_allowed_packs = os.getenv("ALLOWED_PACKS", "100")
+ALLOWED_PACKS: set[int] = set()
+for part in raw_allowed_packs.split(","):
+    part = part.strip()
+    if part.isdigit() and int(part) > 0:
+        ALLOWED_PACKS.add(int(part))
+if not ALLOWED_PACKS:
+    ALLOWED_PACKS = {100}
+
 # Fallback дар хотира (агар REDIS_URL танзим нашуда бошад ё дастнорас бошад)
 order_history: dict[str, list[float]] = {}
 daily_likes_memory: dict[str, int] = {}
+daily_orders_memory: dict[str, int] = {}
 _redis_client = None
 
 
@@ -58,6 +69,10 @@ class OrderRequest(BaseModel):
     uid: str
     pack: int = 100
     initData: str
+
+
+class ResetUidRequest(BaseModel):
+    uid: str
 
 
 def get_redis_client():
@@ -71,6 +86,13 @@ def get_redis_client():
 
 def _day_key() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def verify_admin_key(x_admin_key: str | None) -> None:
+    if not ADMIN_KEY:
+        raise HTTPException(status_code=503, detail="ADMIN_KEY танзим нашудааст")
+    if not x_admin_key or not hmac.compare_digest(x_admin_key.strip(), ADMIN_KEY):
+        raise HTTPException(status_code=403, detail="Дастрасӣ рад шуд")
 
 
 def verify_init_data(init_data: str, bot_token: str) -> dict:
@@ -133,6 +155,7 @@ async def check_cooldown(uid: str) -> None:
     if len(timestamps) >= MAX_ORDERS_PER_UID:
         oldest = timestamps[0]
         remaining_min = max(1, int((COOLDOWN_SECONDS - (now - oldest)) // 60))
+        print(f"RATE_LIMIT uid={uid} remaining_min={remaining_min}", file=sys.stderr)
         raise HTTPException(
             status_code=429,
             detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити {MAX_ORDERS_PER_UID} бор дар 24 соат барои ин UID).",
@@ -163,8 +186,11 @@ async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
             pipe.expire(uid_key, COOLDOWN_SECONDS)
 
             day_key = f"ff_likes:day:{day}"
+            day_orders_key = f"ff_likes:orders:{day}"
             pipe.incrby(day_key, likes_given)
             pipe.expire(day_key, 172800)  # 48 соат
+            pipe.incr(day_orders_key)
+            pipe.expire(day_orders_key, 172800)
 
             results = await pipe.execute()
             used_count = len(valid_ts)
@@ -178,6 +204,7 @@ async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
     order_history[uid] = timestamps
 
     daily_likes_memory[day] = daily_likes_memory.get(day, 0) + likes_given
+    daily_orders_memory[day] = daily_orders_memory.get(day, 0) + 1
     return len(timestamps), daily_likes_memory[day]
 
 
@@ -213,6 +240,62 @@ async def send_alert(text: str) -> None:
         print(f"Alert error: {exc}", file=sys.stderr)
 
 
+@app.get("/api/admin/stats")
+async def admin_stats(x_admin_key: str | None = Header(default=None)):
+    verify_admin_key(x_admin_key)
+    day = _day_key()
+    client = get_redis_client()
+
+    if client is not None:
+        try:
+            likes_val = await client.get(f"ff_likes:day:{day}")
+            orders_val = await client.get(f"ff_likes:orders:{day}")
+            return {
+                "ok": True,
+                "storage": "redis",
+                "date_utc": day,
+                "daily_likes_total": int(likes_val or 0),
+                "daily_orders_total": int(orders_val or 0),
+                "allowed_packs": sorted(ALLOWED_PACKS),
+            }
+        except Exception as exc:
+            print(f"Redis stats error: {exc}", file=sys.stderr)
+
+    return {
+        "ok": True,
+        "storage": "memory",
+        "date_utc": day,
+        "daily_likes_total": daily_likes_memory.get(day, 0),
+        "daily_orders_total": daily_orders_memory.get(day, 0),
+        "allowed_packs": sorted(ALLOWED_PACKS),
+    }
+
+
+@app.post("/api/admin/reset-uid")
+async def admin_reset_uid(req: ResetUidRequest, x_admin_key: str | None = Header(default=None)):
+    verify_admin_key(x_admin_key)
+    uid = (req.uid or "").strip()
+    if not uid.isdigit() or not (5 <= len(uid) <= 15):
+        raise HTTPException(status_code=400, detail="UID бояд аз 5 то 15 рақам бошад.")
+
+    deleted_redis = 0
+    client = get_redis_client()
+    if client is not None:
+        try:
+            deleted_redis = await client.delete(f"ff_likes:uid:{uid}")
+        except Exception as exc:
+            print(f"Redis reset error: {exc}", file=sys.stderr)
+
+    deleted_memory = 1 if order_history.pop(uid, None) is not None else 0
+    print(f"ADMIN_RESET uid={uid} redis={deleted_redis} memory={deleted_memory}", file=sys.stderr)
+    return {
+        "ok": True,
+        "uid": uid,
+        "redis_deleted": deleted_redis,
+        "memory_deleted": deleted_memory,
+    }
+
+
 @app.post("/api/order")
 async def create_order(req: OrderRequest):
     try:
@@ -221,8 +304,14 @@ async def create_order(req: OrderRequest):
         username = user.get("username") or ""
 
         uid = (req.uid or "").strip()
-        if not uid.isdigit():
-            raise HTTPException(status_code=400, detail="Player UID бояд танҳо рақам бошад.")
+        if not uid.isdigit() or not (5 <= len(uid) <= 15):
+            raise HTTPException(status_code=400, detail="Player UID бояд аз 5 то 15 рақам бошад.")
+
+        if req.pack not in ALLOWED_PACKS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Бастаи нодуруст аст. Бастаҳои иҷозатдодашуда: {sorted(ALLOWED_PACKS)}.",
+            )
 
         await check_cooldown(uid)
 
@@ -243,7 +332,7 @@ async def create_order(req: OrderRequest):
         charged = bool(api_data.get("charged_this_request", False))
 
         print(
-            f"ORDER uid={uid} user={user_id} likes_given={likes_given} "
+            f"ORDER uid={uid} user={user_id} pack={req.pack} likes_given={likes_given} "
             f"status={status} source={server_source} charged={charged}"
         )
 
@@ -263,6 +352,7 @@ async def create_order(req: OrderRequest):
             f"Фармоиши нав!\n"
             f"Корбар: @{username or user_id} ({user_id})\n"
             f"UID: {uid}\n"
+            f"Баста: {req.pack}\n"
             f"Лайк дода шуд: {likes_given}\n"
             f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
             f"Ҷамъи лайкҳои имрӯз: {daily_total}\n"
