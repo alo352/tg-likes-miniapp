@@ -31,9 +31,14 @@ try:
 except ValueError:
     COOLDOWN_SECONDS = 86400
 
+try:
+    MAX_ORDERS_PER_UID = int(os.getenv("MAX_ORDERS_PER_UID", "2"))  # 2 бор дар 24 соат барои як UID
+except ValueError:
+    MAX_ORDERS_PER_UID = 2
+
 # Эзоҳ: дар Vercel serverless ҳангоми cold start ин луғат тоза мешавад.
 # Барои нигоҳдории доимӣ Upstash Redis ё Postgres-ро истифода баред.
-last_orders: dict[str, float] = {}
+order_history: dict[str, list[float]] = {}
 
 
 class OrderRequest(BaseModel):
@@ -72,21 +77,26 @@ def verify_init_data(init_data: str, bot_token: str) -> dict:
 
 
 def check_cooldown(uid: str) -> None:
-    """Санҷиши кулдауни 24-соата ТАНҲО барои UID."""
+    """Санҷиши лимит: то MAX_ORDERS_PER_UID (2 бор) дар 24 соат ТАНҲО барои UID."""
     now = time.time()
-    key = f"uid:{uid}"
-    last_ts = last_orders.get(key)
-    if last_ts and (now - last_ts) < COOLDOWN_SECONDS:
-        remaining_min = max(1, int((COOLDOWN_SECONDS - (now - last_ts)) // 60))
+    timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
+    order_history[uid] = timestamps
+
+    if len(timestamps) >= MAX_ORDERS_PER_UID:
+        oldest = timestamps[0]
+        remaining_min = max(1, int((COOLDOWN_SECONDS - (now - oldest)) // 60))
         raise HTTPException(
             status_code=429,
-            detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити 24-соата барои ин UID).",
+            detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити {MAX_ORDERS_PER_UID} бор дар 24 соат барои ин UID).",
         )
 
 
 def mark_cooldown(uid: str) -> None:
-    """Танҳо пас аз фиристодани воқеии лайк кулдаунро барои UID сабт мекунад."""
-    last_orders[f"uid:{uid}"] = time.time()
+    """Танҳо пас аз фиристодани воқеии лайк вақти фармоишро барои UID сабт мекунад."""
+    now = time.time()
+    timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
+    timestamps.append(now)
+    order_history[uid] = timestamps
 
 
 async def call_likes_api(uid: str, pack: int) -> dict:
@@ -130,7 +140,7 @@ async def create_order(req: OrderRequest):
         if not uid.isdigit():
             raise HTTPException(status_code=400, detail="Player UID бояд танҳо рақам бошад.")
 
-        # Кулдаун танҳо барои UID санҷида мешавад
+        # Кулдаун танҳо барои UID санҷида мешавад (то 2 бор дар 24 соат)
         check_cooldown(uid)
 
         try:
@@ -165,21 +175,25 @@ async def create_order(req: OrderRequest):
                 "charged": charged,
             }
 
-        # Танҳо дар ҳолати муваффақ кулдаунро барои UID сабт мекунем
+        # Танҳо дар ҳолати муваффақ вақти фармоишро барои UID сабт мекунем
         mark_cooldown(uid)
+        used_count = len(order_history.get(uid, []))
 
         await send_alert(
             f"Фармоиши нав!\n"
             f"Корбар: @{username or user_id} ({user_id})\n"
             f"UID: {uid}\n"
             f"Лайк дода шуд: {likes_given}\n"
+            f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
             f"Манбаъ: {server_source or 'main'}"
         )
 
         return {
             "ok": True,
-            "message": f"Фармоиш барои UID {uid} ({likes_given} Likes) бомуваффақият анҷом шуд.",
+            "message": f"Фармоиш барои UID {uid} ({likes_given} Likes) бомуваффақият анҷом шуд ({used_count}/{MAX_ORDERS_PER_UID}).",
             "likes_given": likes_given,
+            "orders_used": used_count,
+            "max_orders": MAX_ORDERS_PER_UID,
             "likes_before": api_data.get("LikesbeforeCommand"),
             "likes_after": api_data.get("LikesafterCommand"),
             "daily_remaining": api_data.get("daily_remaining"),
