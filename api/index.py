@@ -49,14 +49,14 @@ try:
 except ValueError:
     MAX_ORDERS_PER_UID = 2
 
-raw_allowed_packs = os.getenv("ALLOWED_PACKS", "100")
+raw_allowed_packs = os.getenv("ALLOWED_PACKS", "100,200")
 ALLOWED_PACKS: set[int] = set()
 for part in raw_allowed_packs.split(","):
     part = part.strip()
     if part.isdigit() and int(part) > 0:
         ALLOWED_PACKS.add(int(part))
 if not ALLOWED_PACKS:
-    ALLOWED_PACKS = {100}
+    ALLOWED_PACKS = {100, 200}
 
 # Fallback дар хотира (агар REDIS_URL танзим нашуда бошад ё дастнорас бошад)
 order_history: dict[str, list[float]] = {}
@@ -122,6 +122,22 @@ def verify_init_data(init_data: str, bot_token: str) -> dict:
         return user_obj if isinstance(user_obj, dict) else {}
     except Exception:
         return {}
+
+
+def extract_player_name(api_data: dict, uid: str) -> str:
+    for key in ("PlayerNickname", "nickname", "player_name", "account_name", "name", "nick"):
+        val = api_data.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return f"UID {uid}"
+
+
+def extract_region(api_data: dict) -> str:
+    for key in ("Region", "region", "server", "country"):
+        val = api_data.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
 
 
 async def get_recent_uid_timestamps(uid: str) -> list[float]:
@@ -315,64 +331,105 @@ async def create_order(req: OrderRequest):
 
         await check_cooldown(uid)
 
-        try:
-            api_data = await call_likes_api(uid, req.pack)
-        except httpx.HTTPError as exc:
-            print(f"API HTTP error for UID {uid}: {exc}", file=sys.stderr)
-            raise HTTPException(status_code=502, detail="Хато дар пайвастшавӣ бо сервери API.")
+        calls_needed = 2 if req.pack == 200 else 1
+        current_timestamps = await get_recent_uid_timestamps(uid)
+        remaining_quota = MAX_ORDERS_PER_UID - len(current_timestamps)
+        if remaining_quota < calls_needed:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Барои бастаи {req.pack} лимити кофӣ нест (боқимонда: {max(0, remaining_quota)}/{MAX_ORDERS_PER_UID} дар 24 соат).",
+            )
 
-        likes_raw = api_data.get("LikesGivenByAPI", 0)
-        try:
-            likes_given = int(likes_raw or 0)
-        except (TypeError, ValueError):
-            likes_given = 0
+        total_likes_given = 0
+        likes_before = None
+        likes_after = None
+        player_name = f"UID {uid}"
+        region = ""
+        last_status = None
+        last_source = ""
+        any_charged = False
+        used_count = len(current_timestamps)
+        daily_total = 0
+        last_api_data: dict = {}
 
-        status = api_data.get("status")
-        server_source = str(api_data.get("server_source") or "")
-        charged = bool(api_data.get("charged_this_request", False))
+        for i in range(calls_needed):
+            try:
+                api_data = await call_likes_api(uid, 100 if req.pack == 200 else req.pack)
+            except httpx.HTTPError as exc:
+                print(f"API HTTP error for UID {uid} (call {i + 1}): {exc}", file=sys.stderr)
+                if total_likes_given == 0:
+                    raise HTTPException(status_code=502, detail="Хато дар пайвастшавӣ бо сервери API.")
+                break
 
-        print(
-            f"ORDER uid={uid} user={user_id} pack={req.pack} likes_given={likes_given} "
-            f"status={status} source={server_source} charged={charged}"
-        )
+            last_api_data = api_data
+            likes_raw = api_data.get("LikesGivenByAPI", 0)
+            try:
+                likes_given = int(likes_raw or 0)
+            except (TypeError, ValueError):
+                likes_given = 0
 
-        if likes_given <= 0 or (server_source == "backup" and not charged):
-            return {
-                "ok": False,
-                "message": "Ҳоло лайк фиристода нашуд (лимит сарф нашуд). Лутфан баъдтар санҷед.",
-                "likes_given": likes_given,
-                "status": status,
-                "server_source": server_source,
-                "charged": charged,
-            }
+            charged = bool(api_data.get("charged_this_request", False))
+            source = str(api_data.get("server_source") or "")
+            last_status = api_data.get("status")
+            last_source = source
+            any_charged = any_charged or charged
 
-        used_count, daily_total = await record_order_and_stats(uid, likes_given)
+            player_name = extract_player_name(api_data, uid)
+            region = extract_region(api_data) or region
+
+            print(
+                f"ORDER uid={uid} user={user_id} pack={req.pack} call={i + 1}/{calls_needed} "
+                f"likes_given={likes_given} status={last_status} source={source} charged={charged}"
+            )
+
+            if likes_given <= 0 or (source == "backup" and not charged):
+                if total_likes_given == 0:
+                    return {
+                        "ok": False,
+                        "message": "Ҳоло лайк фиристода нашуд (лимит сарф нашуд). Лутфан баъдтар санҷед.",
+                        "player_name": player_name,
+                        "region": region,
+                        "likes_given": 0,
+                        "status": last_status,
+                        "server_source": last_source,
+                        "charged": charged,
+                    }
+                break
+
+            if likes_before is None:
+                likes_before = api_data.get("LikesbeforeCommand")
+            likes_after = api_data.get("LikesafterCommand")
+            total_likes_given += likes_given
+            used_count, daily_total = await record_order_and_stats(uid, likes_given)
 
         await send_alert(
             f"Фармоиши нав!\n"
             f"Корбар: @{username or user_id} ({user_id})\n"
+            f"Ном: {player_name}\n"
             f"UID: {uid}\n"
             f"Баста: {req.pack}\n"
-            f"Лайк дода шуд: {likes_given}\n"
+            f"Лайк дода шуд: +{total_likes_given}\n"
             f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
             f"Ҷамъи лайкҳои имрӯз: {daily_total}\n"
-            f"Манбаъ: {server_source or 'main'}"
+            f"Манбаъ: {last_source or 'main'}"
         )
 
         return {
             "ok": True,
-            "message": f"Фармоиш барои UID {uid} ({likes_given} Likes) бомуваффақият анҷом шуд ({used_count}/{MAX_ORDERS_PER_UID}).",
-            "likes_given": likes_given,
+            "message": f"Фармоиш барои {player_name} ({total_likes_given} Likes) бомуваффақият анҷом шуд ({used_count}/{MAX_ORDERS_PER_UID}).",
+            "player_name": player_name,
+            "region": region,
+            "likes_given": total_likes_given,
             "orders_used": used_count,
             "max_orders": MAX_ORDERS_PER_UID,
             "daily_likes_total": daily_total,
-            "likes_before": api_data.get("LikesbeforeCommand"),
-            "likes_after": api_data.get("LikesafterCommand"),
-            "daily_remaining": api_data.get("daily_remaining"),
-            "monthly_remaining": api_data.get("monthly_remaining"),
-            "status": status,
-            "server_source": server_source,
-            "charged": charged,
+            "likes_before": likes_before,
+            "likes_after": likes_after,
+            "daily_remaining": last_api_data.get("daily_remaining"),
+            "monthly_remaining": last_api_data.get("monthly_remaining"),
+            "status": last_status,
+            "server_source": last_source,
+            "charged": any_charged,
         }
     except HTTPException:
         raise
