@@ -8,8 +8,8 @@
   <style>
     :root {
       --bg: #000000;
-      --card: rgba(12, 16, 24, 0.86);
-      --card-2: rgba(18, 24, 36, 0.92);
+      --card: rgba(12, 16, 24, 0.88);
+      --card-2: rgba(18, 24, 36, 0.94);
       --border: rgba(255, 255, 255, 0.09);
       --text: #f6f8ff;
       --muted: #8b95b0;
@@ -17,19 +17,24 @@
       --accent-2: #00e5a8;
       --blue: #2563eb;
       --danger: #ff4d6d;
+      --kb-height: 0px;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-    body {
+    html, body {
       margin: 0;
       min-height: 100dvh;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
-      padding-bottom: 104px;
+    }
+
+    body {
+      padding-bottom: calc(104px + var(--kb-height));
+      transition: padding-bottom 0.2s var(--ease);
     }
 
     .ambient {
@@ -60,7 +65,7 @@
       z-index: 1;
       max-width: 460px;
       margin: 0 auto;
-      padding: 12px 14px 20px;
+      padding: 12px 14px 28px;
     }
 
     .topbar {
@@ -173,12 +178,30 @@
     .hero h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.2px; }
     .hero p { margin: 0; font-size: 12px; color: #d5def7; line-height: 1.45; }
 
-    .field { margin-bottom: 11px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    .field { margin-bottom: 11px; scroll-margin-top: 18px; }
+    .field-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kb-hide-btn {
+      display: none;
+      border: 1px solid rgba(0, 229, 168, 0.35);
+      background: rgba(0, 229, 168, 0.12);
+      color: var(--accent-2);
+      border-radius: 999px;
+      padding: 2px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    body.keyboard-open .kb-hide-btn { display: inline-block; }
+
     input, select {
       width: 100%; padding: 13px 14px; border-radius: 15px;
       border: 1px solid var(--border); background: var(--card-2); color: var(--text);
-      font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+      font-size: 15px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
+      scroll-margin-bottom: 140px;
     }
     input:focus, select:focus {
       border-color: var(--accent);
@@ -193,6 +216,7 @@
       box-shadow: 0 14px 30px rgba(79, 70, 229, 0.42);
       transition: transform 0.18s var(--ease), opacity 0.2s;
       animation: gradMove 6s ease infinite;
+      scroll-margin-bottom: 120px;
     }
     @keyframes gradMove {
       0%, 100% { background-position: 0% 50%; }
@@ -205,6 +229,7 @@
       border-radius: 18px; padding: 14px; margin-top: 12px;
       background: #06090e; border: 1px solid rgba(0, 229, 168, 0.3);
       animation: viewIn 0.4s var(--ease) both;
+      scroll-margin-bottom: 120px;
     }
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
@@ -287,8 +312,10 @@
       pointer-events: none;
       transform: translate(-50%, 140%);
     }
-    body.keyboard-open .wrap {
-      padding-bottom: 24px;
+    body.keyboard-open .stories,
+    body.keyboard-open .hero {
+      opacity: 0.38;
+      transition: opacity 0.2s ease;
     }
   </style>
 </head>
@@ -343,14 +370,19 @@
         <p>Ирсоли параллелии бастаҳо бе таваққуф, назорати худкори лимит ва навсозии зиндаи натиҷа.</p>
       </div>
 
-      <div class="card">
+      <div class="card" id="orderCard">
         <form id="orderForm">
           <div class="field">
-            <label for="uid">UID-и аккаунт</label>
-            <input id="uid" inputmode="numeric" placeholder="14473656600" required />
+            <div class="field-head">
+              <label for="uid">UID-и аккаунт</label>
+              <button class="kb-hide-btn" type="button" onclick="dismissKeyboard()">Пӯшидан ✓</button>
+            </div>
+            <input id="uid" inputmode="numeric" enterkeyhint="next" placeholder="14473656600" required />
           </div>
           <div class="field">
-            <label for="server_name">Сервер (Region)</label>
+            <div class="field-head">
+              <label for="server_name">Сервер (Region)</label>
+            </div>
             <select id="server_name">
               <option value="bd">Bangladesh (bd)</option>
               <option value="ind">India (ind)</option>
@@ -358,8 +390,11 @@
             </select>
           </div>
           <div class="field">
-            <label for="paymentInfo">Рақами чек ё @username</label>
-            <input id="paymentInfo" placeholder="@parnetka" required />
+            <div class="field-head">
+              <label for="paymentInfo">Рақами чек ё @username</label>
+              <button class="kb-hide-btn" type="button" onclick="dismissKeyboard()">Пӯшидан ✓</button>
+            </div>
+            <input id="paymentInfo" enterkeyhint="done" placeholder="@parnetka" required />
           </div>
           <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
         </form>
@@ -451,7 +486,17 @@
     let selectedPrice = "6 сомонӣ";
     let pollTimer = null;
 
+    function dismissKeyboard() {
+      const active = document.activeElement;
+      if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) {
+        active.blur();
+      }
+      document.body.classList.remove("keyboard-open");
+      document.documentElement.style.setProperty("--kb-height", "0px");
+    }
+
     function goTab(name) {
+      dismissKeyboard();
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.getElementById(`tab-${name}`)?.classList.add("active");
       document.querySelectorAll(".dock button").forEach(b => {
@@ -553,6 +598,7 @@
       animateNum(document.getElementById("nBefore"), Number(r.likesBefore || 0));
       animateNum(document.getElementById("nGiven"), Number(r.likesGiven || 0), "+");
       animateNum(document.getElementById("nAfter"), Number(r.likesAfter || 0));
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
     function pollStatus(orderId) {
@@ -569,8 +615,16 @@
       }, 2500);
     }
 
+    document.getElementById("uid").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        document.getElementById("paymentInfo").focus();
+      }
+    });
+
     document.getElementById("orderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      dismissKeyboard();
       const btn = document.getElementById("submitBtn");
       btn.disabled = true;
       btn.textContent = "Дар ҳоли фиристодан...";
@@ -604,41 +658,46 @@
     (function fixIosKeyboard() {
       const fields = document.querySelectorAll("input, select, textarea");
 
-      const setKeyboardState = (open) => {
+      const syncViewport = () => {
+        if (!window.visualViewport) return;
+        const vv = window.visualViewport;
+        const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        const active = document.activeElement;
+        const isTyping = active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName);
+        const open = kb > 120 || isTyping;
         document.body.classList.toggle("keyboard-open", open);
+        document.documentElement.style.setProperty("--kb-height", kb > 120 ? `${kb}px` : "0px");
       };
 
       fields.forEach((el) => {
         el.addEventListener("focusin", () => {
-          setKeyboardState(true);
+          document.body.classList.add("keyboard-open");
+          syncViewport();
           setTimeout(() => {
-            el.scrollIntoView({ behavior: "smooth", block: "center" });
-          }, 180);
+            document.getElementById("orderCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          }, 200);
         });
 
         el.addEventListener("focusout", () => {
           setTimeout(() => {
             const active = document.activeElement;
             const stillTyping = active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName);
-            if (!stillTyping) setKeyboardState(false);
+            if (!stillTyping) {
+              document.body.classList.remove("keyboard-open");
+              document.documentElement.style.setProperty("--kb-height", "0px");
+            }
           }, 220);
         });
       });
 
-      if (window.visualViewport) {
-        const baseHeight = window.visualViewport.height;
-        window.visualViewport.addEventListener("resize", () => {
-          const vv = window.visualViewport;
-          const keyboardLikelyOpen = baseHeight - vv.height > 140;
-          document.body.style.paddingBottom = keyboardLikelyOpen ? "16px" : "104px";
-          if (!keyboardLikelyOpen) {
-            const active = document.activeElement;
-            if (!active || !["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) {
-              setKeyboardState(false);
-            }
-          }
-        });
-      }
+      document.addEventListener("pointerdown", (e) => {
+        if (!document.body.classList.contains("keyboard-open")) return;
+        const hit = e.target.closest("input, select, textarea, button, label");
+        if (!hit) dismissKeyboard();
+      });
+
+      window.visualViewport?.addEventListener("resize", syncViewport);
+      window.visualViewport?.addEventListener("scroll", syncViewport);
     })();
   </script>
 </body>
