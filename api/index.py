@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import secrets
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,10 @@ TOPUP_ORDERS: Dict[str, Dict[str, Any]] = {}
 LIKE_API_URL = (os.getenv("LIKE_API_URL") or os.getenv("LIKES_API_URL") or "").strip()
 LIKE_API_KEY = (os.getenv("LIKE_API_KEY") or os.getenv("LIKES_API_KEY") or "").strip()
 PROXY_URL = os.getenv("PROXY_URL", "").strip()
+
+# Units per request at provider (default: 100 likes per call)
+PROVIDER_UNIT_LIKES = max(1, int(os.getenv("PROVIDER_UNIT_LIKES", "100")))
+REQUEST_DELAY_SEC = max(0.0, float(os.getenv("LIKE_REQUEST_DELAY_SEC", "1.0")))
 
 PACK_PRICES: Dict[int, float] = {
     200: 2.00,
@@ -88,7 +93,7 @@ def _get_email_from_auth(authorization: Optional[str], fallback_token: str = "")
     return TOKENS.get(token)
 
 
-def _call_like_provider(uid: str, pack: int) -> Dict[str, Any]:
+def _call_like_provider_once(uid: str) -> Dict[str, Any]:
     if not LIKE_API_URL:
         raise HTTPException(
             status_code=503,
@@ -136,6 +141,75 @@ def _call_like_provider(uid: str, pack: int) -> Dict[str, Any]:
             status_code=502,
             detail=f"Пайвастшавӣ ба API-и лайк нашуд: {exc}",
         )
+
+
+def _run_batch_likes(uid: str, pack: int) -> Dict[str, Any]:
+    calls_needed = max(1, math.ceil(pack / PROVIDER_UNIT_LIKES))
+    results: List[Dict[str, Any]] = []
+    total_given = 0
+    first_before: Optional[int] = None
+    last_after: Optional[int] = None
+    player_name = f"UID {uid}"
+    region: Optional[str] = None
+    messages: List[str] = []
+
+    for idx in range(calls_needed):
+        if idx > 0 and REQUEST_DELAY_SEC > 0:
+            time.sleep(REQUEST_DELAY_SEC)
+
+        res = _call_like_provider_once(uid)
+        results.append(res)
+
+        given = int(
+            res.get("likes_given")
+            or res.get("LikesGivenByAPI")
+            or res.get("added")
+            or 0
+        )
+        total_given += given
+
+        before_val = res.get("likes_before")
+        if before_val is None:
+            before_val = res.get("LikesbeforeCommand")
+        after_val = res.get("likes_after")
+        if after_val is None:
+            after_val = res.get("LikesafterCommand")
+
+        if before_val is not None:
+            try:
+                b_int = int(before_val)
+                if first_before is None:
+                    first_before = b_int
+            except (TypeError, ValueError):
+                pass
+
+        if after_val is not None:
+            try:
+                last_after = int(after_val)
+            except (TypeError, ValueError):
+                pass
+
+        name_val = res.get("player_name") or res.get("PlayerNickname") or res.get("nickname")
+        if name_val:
+            player_name = str(name_val)
+
+        reg_val = res.get("region") or res.get("Region")
+        if reg_val:
+            region = str(reg_val)
+
+        msg_val = res.get("message")
+        if msg_val:
+            messages.append(f"#{idx + 1}: {msg_val}")
+
+    return {
+        "calls_made": calls_needed,
+        "player_name": player_name,
+        "region": region,
+        "likes_before": first_before,
+        "likes_after": last_after,
+        "likes_given": total_given,
+        "messages": messages,
+    }
 
 
 @app.post("/api/auth/login")
@@ -197,13 +271,9 @@ def create_order(
             raise HTTPException(status_code=400, detail="Баланс нокифоя аст.")
         user["balance"] = round(float(user["balance"]) - price, 2)
 
-    provider_res = _call_like_provider(req.uid, req.pack)
-    likes_given = int(
-        provider_res.get("likes_given")
-        or provider_res.get("LikesGivenByAPI")
-        or provider_res.get("added")
-        or 0
-    )
+    batch = _run_batch_likes(req.uid, req.pack)
+    likes_given = int(batch["likes_given"])
+    calls_made = int(batch["calls_made"])
 
     if likes_given <= 0 and user is not None:
         user["balance"] = round(float(user["balance"]) + price, 2)
@@ -212,21 +282,20 @@ def create_order(
         "ok": likes_given > 0,
         "uid": req.uid,
         "pack": req.pack,
-        "player_name": (
-            provider_res.get("player_name")
-            or provider_res.get("PlayerNickname")
-            or provider_res.get("nickname")
-            or f"UID {req.uid}"
-        ),
-        "region": provider_res.get("region") or provider_res.get("Region"),
-        "likes_before": provider_res.get("likes_before") or provider_res.get("LikesbeforeCommand"),
-        "likes_after": provider_res.get("likes_after") or provider_res.get("LikesafterCommand"),
+        "calls_made": calls_made,
+        "player_name": batch["player_name"],
+        "region": batch["region"],
+        "likes_before": batch["likes_before"],
+        "likes_after": batch["likes_after"],
         "likes_given": likes_given,
         "balance": user["balance"] if user is not None else None,
-        "message": provider_res.get("message")
-        or (
-            f"+{likes_given} лайк ба UID {req.uid} фиристода шуд."
+        "message": (
+            f"+{likes_given} лайк ({calls_made} дархост ба API) ба UID {req.uid} фиристода шуд."
             if likes_given > 0
-            else "Провайдер лайк илова накард; баланс баргардонида шуд."
+            else (
+                " | ".join(batch["messages"])
+                if batch["messages"]
+                else "Провайдер лайк илова накард; баланс баргардонида шуд."
+            )
         ),
     }
