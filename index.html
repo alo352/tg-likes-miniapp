@@ -24,7 +24,7 @@
 
     body {
       margin: 0;
-      min-height: 100vh;
+      min-height: 100dvh;
       background: var(--bg);
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
@@ -32,7 +32,6 @@
       padding-bottom: 104px;
     }
 
-    /* Нурҳои кинематикии AMOLED */
     .ambient {
       position: fixed;
       inset: 0;
@@ -64,7 +63,6 @@
       padding: 12px 14px 20px;
     }
 
-    /* Topbar */
     .topbar {
       display: flex;
       align-items: center;
@@ -112,7 +110,6 @@
       color: #fff; font-size: 15px; font-weight: 800;
     }
 
-    /* Табҳо */
     .view { display: none; animation: viewIn 0.42s var(--ease) both; }
     .view.active { display: block; }
     @keyframes viewIn {
@@ -130,7 +127,6 @@
       margin-bottom: 12px;
     }
 
-    /* Иконҳои давраии интихоби баста */
     .stories {
       display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none;
       margin-bottom: 12px; padding-bottom: 2px;
@@ -157,7 +153,6 @@
       background: #070a10; display: grid; place-items: center; font-size: 18px;
     }
 
-    /* Корти промо / бонус */
     .hero {
       position: relative;
       overflow: hidden;
@@ -178,7 +173,6 @@
     .hero h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.2px; }
     .hero p { margin: 0; font-size: 12px; color: #d5def7; line-height: 1.45; }
 
-    /* Форма */
     .field { margin-bottom: 11px; }
     label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
     input, select {
@@ -207,7 +201,6 @@
     .btn:active { transform: scale(0.97); }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    /* Натиҷа ва ҳисобкунак */
     .result-box {
       border-radius: 18px; padding: 14px; margin-top: 12px;
       background: #06090e; border: 1px solid rgba(0, 229, 168, 0.3);
@@ -227,7 +220,6 @@
     .stat-tile .k { font-size: 11px; color: var(--muted); }
     .stat-tile .v { font-size: 18px; font-weight: 800; color: var(--accent-2); margin-top: 3px; }
 
-    /* Баланс */
     .bal-hero {
       border-radius: 22px; padding: 20px 18px; margin-bottom: 12px;
       background: linear-gradient(135deg, #1d4ed8, #4f46e5 65%, #0ea5e9);
@@ -244,7 +236,6 @@
     }
     .amt.active { border-color: var(--accent-2); background: rgba(0, 229, 168, 0.14); color: var(--accent-2); }
 
-    /* Графики SVG */
     .chart-wrap {
       margin-top: 10px;
       border-radius: 16px;
@@ -259,7 +250,6 @@
     }
     @keyframes drawLine { to { stroke-dashoffset: 0; } }
 
-    /* Таърихи фармоишҳо */
     .hist-item {
       display: flex; align-items: center; justify-content: space-between;
       padding: 11px 12px; border-radius: 14px; background: var(--card-2);
@@ -267,7 +257,6 @@
     }
     .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
 
-    /* Панели поёнии шинокунанда */
     .dock {
       position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
       width: min(432px, calc(100% - 20px));
@@ -277,6 +266,7 @@
       border: 1px solid var(--border);
       backdrop-filter: blur(20px);
       box-shadow: 0 20px 44px rgba(0,0,0,0.75);
+      transition: transform 0.22s var(--ease), opacity 0.2s ease;
       z-index: 20;
     }
     .dock button {
@@ -291,6 +281,15 @@
       color: #fff;
     }
     .dock .ico { font-size: 16px; line-height: 1; }
+
+    body.keyboard-open .dock {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, 140%);
+    }
+    body.keyboard-open .wrap {
+      padding-bottom: 24px;
+    }
   </style>
 </head>
 <body>
@@ -301,7 +300,6 @@
   </div>
 
   <main class="wrap">
-    <!-- Topbar -->
     <header class="topbar">
       <div class="brand">
         <div class="logo">FF</div>
@@ -316,7 +314,6 @@
       </div>
     </header>
 
-    <!-- 1. ДӮКОН -->
     <section id="tab-shop" class="view active">
       <div class="stories">
         <button class="story" type="button" onclick="pickPack(this, '100 Лайк (100 лайк)', '3 сомонӣ')">
@@ -370,7 +367,6 @@
       </div>
     </section>
 
-    <!-- 2. БАЛАНС -->
     <section id="tab-balance" class="view">
       <div class="bal-hero">
         <div class="lbl">Баланси шумо</div>
@@ -394,7 +390,6 @@
       </div>
     </section>
 
-    <!-- 3. ФАРМОИШҲО -->
     <section id="tab-orders" class="view">
       <div class="card">
         <div style="font-weight:800;margin-bottom:10px;">Фармоишҳои охирини шумо</div>
@@ -402,7 +397,6 @@
       </div>
     </section>
 
-    <!-- 4. ПРОФИЛ & ГРАФИК -->
     <section id="tab-stats" class="view">
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -606,6 +600,46 @@
         btn.textContent = "Фиристодани фармоиш";
       }
     });
+
+    (function fixIosKeyboard() {
+      const fields = document.querySelectorAll("input, select, textarea");
+
+      const setKeyboardState = (open) => {
+        document.body.classList.toggle("keyboard-open", open);
+      };
+
+      fields.forEach((el) => {
+        el.addEventListener("focusin", () => {
+          setKeyboardState(true);
+          setTimeout(() => {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+          }, 180);
+        });
+
+        el.addEventListener("focusout", () => {
+          setTimeout(() => {
+            const active = document.activeElement;
+            const stillTyping = active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName);
+            if (!stillTyping) setKeyboardState(false);
+          }, 220);
+        });
+      });
+
+      if (window.visualViewport) {
+        const baseHeight = window.visualViewport.height;
+        window.visualViewport.addEventListener("resize", () => {
+          const vv = window.visualViewport;
+          const keyboardLikelyOpen = baseHeight - vv.height > 140;
+          document.body.style.paddingBottom = keyboardLikelyOpen ? "16px" : "104px";
+          if (!keyboardLikelyOpen) {
+            const active = document.activeElement;
+            if (!active || !["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) {
+              setKeyboardState(false);
+            }
+          }
+        });
+      }
+    })();
   </script>
 </body>
 </html>
