@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="tg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FF Likes Service</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #0b0f19;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #131a2a;
+      border: 1px solid #232d45;
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; text-align: center; }
+    .subtitle { margin: 0 0 18px; font-size: 13px; color: #94a3b8; text-align: center; }
+    .packages {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .pkg {
+      background: #1a243a;
+      border: 1.5px solid #2a3754;
+      border-radius: 12px;
+      padding: 12px 8px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .pkg.active {
+      border-color: #3b82f6;
+      background: rgba(59, 130, 246, 0.16);
+    }
+    .pkg-title { font-weight: 700; font-size: 14px; }
+    .pkg-price { font-size: 12px; color: #93c5fd; margin-top: 4px; }
+    .pay-box {
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px dashed #475569;
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 13px;
+      line-height: 1.55;
+      margin-bottom: 16px;
+    }
+    .receipt-note {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      color: #fde68a;
+      font-size: 12px;
+    }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input, select {
+      width: 100%;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid #2b3856;
+      background: #0e1422;
+      color: #fff;
+      font-size: 14px;
+      margin-bottom: 14px;
+    }
+    button.submit-btn {
+      width: 100%;
+      padding: 13px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2563eb, #7c3aed);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status-card {
+      margin-top: 16px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #101828;
+      border: 1px solid #283552;
+      font-size: 13px;
+      line-height: 1.6;
+      display: none;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    .pending { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+    .approved { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+    .rejected, .failed { background: rgba(239, 68, 68, 0.2); color: #f87171; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .stat-box {
+      background: #172238;
+      border-radius: 10px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .stat-label { font-size: 11px; color: #94a3b8; }
+    .stat-val { font-size: 16px; font-weight: 700; margin-top: 3px; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>FF Likes Service</h1>
+    <p class="subtitle">Фиристодани лайк ба аккаунти Free Fire</p>
+
+    <div class="packages" id="packages">
+      <div class="pkg active" data-pkg="100 Лайк" data-price="3 сомонӣ">
+        <div class="pkg-title">100 Лайк</div>
+        <div class="pkg-price">3 сомонӣ</div>
+      </div>
+      <div class="pkg" data-pkg="200 Лайк" data-price="5 сомонӣ">
+        <div class="pkg-title">200 Лайк</div>
+        <div class="pkg-price">5 сомонӣ</div>
+      </div>
+      <div class="pkg" data-pkg="300 Лайк" data-price="8 сомонӣ">
+        <div class="pkg-title">300 Лайк</div>
+        <div class="pkg-price">8 сомонӣ</div>
+      </div>
+    </div>
+
+    <div class="pay-box">
+      <div>Барои пардохт маблағро ба яке аз суратҳисобҳо гузаронед:</div>
+      <div>• <b>Alif / DC City:</b> +992 9762000208700509</div>
+      <div>• <b>Visa / Корти миллӣ:</b> 9762000208700509</div>
+      <div class="receipt-note">
+        ⚠️ Пас аз пардохт, рақами чек ва <b>@username</b>-и худро дар поён нависед ва агар лозим бошад, чекро ба админ фиристед. Лайкҳо пас аз санҷиши чек ва тасдиқи админ фиристода мешаванд.
+      </div>
+    </div>
+
+    <form id="orderForm">
+      <label for="uid">UID-и аккаунт:</label>
+      <input id="uid" name="uid" type="text" placeholder="Масалан: 13961132846" required />
+
+      <label for="server_name">Сервер (Region):</label>
+      <select id="server_name" name="server_name">
+        <option value="bd">Bangladesh (bd)</option>
+        <option value="ind">India (ind)</option>
+        <option value="sg">Singapore (sg)</option>
+        <option value="br">Brazil (br)</option>
+        <option value="men">MENA (men)</option>
+        <option value="id">Indonesia (id)</option>
+      </select>
+
+      <label for="paymentInfo">Рақами чек ё номи пардохткунанда (ва Telegram-и шумо):</label>
+      <input id="paymentInfo" name="paymentInfo" type="text" placeholder="Масалан: Чек #4582, @username" required />
+
+      <button class="submit-btn" type="submit" id="submitBtn">Фиристодани фармоиш</button>
+    </form>
+
+    <div class="status-card" id="statusCard"></div>
+  </div>
+
+  <script>
+    let selectedPkg = "100 Лайк";
+    let selectedPrice = "3 сомонӣ";
+    let pollTimer = null;
+
+    document.querySelectorAll(".pkg").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelectorAll(".pkg").forEach((p) => p.classList.remove("active"));
+        el.classList.add("active");
+        selectedPkg = el.dataset.pkg;
+        selectedPrice = el.dataset.price;
+      });
+    });
+
+    const form = document.getElementById("orderForm");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusCard = document.getElementById("statusCard");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (pollTimer) clearInterval(pollTimer);
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Дар ҳоли фиристодан...";
+
+      const payload = {
+        packageText: selectedPkg,
+        price: selectedPrice,
+        uid: document.getElementById("uid").value.trim(),
+        server_name: document.getElementById("server_name").value,
+        paymentInfo: document.getElementById("paymentInfo").value.trim()
+      };
+
+      try {
+        const res = await fetch("/api/order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        const orderId = data.orderId || data.id || data.order?.id || "";
+
+        if (!res.ok || !data.ok) {
+          renderError(data.error || "Хатогӣ ҳангоми фиристодани фармоиш.");
+        } else if (!orderId) {
+          renderError("Сервер ID-и фармоишро (orderId) нафиристод. /api/order-ро тафтиш кунед.");
+        } else {
+          renderPending(orderId, payload.uid);
+          startPolling(orderId);
+        }
+      } catch (err) {
+        renderError("Хатогии шабака: " + err.message);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Фиристодани фармоиш";
+      }
+    });
+
+    async function checkStatusOnce(orderId) {
+      try {
+        const q = `orderId=${encodeURIComponent(orderId)}&id=${encodeURIComponent(orderId)}`;
+        const res = await fetch(`/api/status?${q}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!data.ok || !data.order) return;
+
+        const ord = data.order;
+        if (ord.status === "approved") {
+          clearInterval(pollTimer);
+          renderApproved(ord);
+        } else if (ord.status === "rejected") {
+          clearInterval(pollTimer);
+          renderRejected(ord.id || orderId);
+        } else if (ord.status === "failed") {
+          clearInterval(pollTimer);
+          renderFailed(ord.id || orderId, ord.result?.message);
+        }
+      } catch (_) {}
+    }
+
+    function startPolling(orderId) {
+      checkStatusOnce(orderId);
+      pollTimer = setInterval(() => checkStatusOnce(orderId), 3000);
+    }
+
+    function renderPending(orderId, uid) {
+      statusCard.style.display = "block";
+      statusCard.innerHTML = `
+        <span class="badge pending">⏳ Дар интизори тафтиши чек ва тасдиқ</span>
+        <div><b>Фармоиш:</b> #${escapeText(orderId)} | <b>UID:</b> ${escapeText(uid)}</div>
+        <div style="color:#94a3b8;margin-top:4px;">Пас аз тасдиқ шудани пардохт аз ҷониби админ, миқдори лайкҳо дар ҳамин ҷо нишон дода мешавад...</div>
+      `;
+    }
+
+    function renderApproved(ord) {
+      const r = ord.result || {};
+      statusCard.style.display = "block";
+      statusCard.innerHTML = `
+        <span class="badge approved">✅ Лайкҳо бомуваффақият фиристода шуданд!</span>
+        <div><b>Бозигар:</b> ${escapeText(r.nickname || "Номаълум")} (<b>UID:</b> ${escapeText(ord.uid || "")})</div>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Пеш аз лайк</div>
+            <div class="stat-val">${escapeText(r.likesBefore ?? "-")}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Илова шуд</div>
+            <div class="stat-val" style="color:#34d399;">+${escapeText(r.likesGiven ?? "-")}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Ҳозира шуд</div>
+            <div class="stat-val" style="color:#60a5fa;">${escapeText(r.likesAfter ?? "-")}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRejected(orderId) {
+      statusCard.style.display = "block";
+      statusCard.innerHTML = `
+        <span class="badge rejected">❌ Фармоиш рад карда шуд</span>
+        <div>Фармоиши <b>#${escapeText(orderId)}</b> рад карда шуд. Агар пардохт карда бошед, чекро ба админ равон кунед.</div>
+      `;
+    }
+
+    function renderFailed(orderId, msg) {
+      statusCard.style.display = "block";
+      statusCard.innerHTML = `
+        <span class="badge failed">⚠️ Хатогӣ ҳангоми фиристодан</span>
+        <div>Фармоиш <b>#${escapeText(orderId)}</b>: ${escapeText(msg || "Лутфан бо админ тамос гиред.")}</div>
+      `;
+    }
+
+    function renderError(msg) {
+      statusCard.style.display = "block";
+      statusCard.innerHTML = `<span class="badge failed">⚠️ Хатогӣ</span><div>${escapeText(msg)}</div>`;
+    }
+
+    function escapeText(v) {
+      return String(v ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
