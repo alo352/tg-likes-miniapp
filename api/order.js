@@ -13,6 +13,75 @@ function getPriceTjs(likesCount, priceRaw = "") {
   return 3;
 }
 
+async function sendLikesBatch(order) {
+  const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
+  const apiKey = (process.env.LIKE_API_KEY || "").trim();
+  const batches = Math.max(1, Math.ceil(Number(order.likesCount || 100) / 100));
+
+  const requests = Array.from({ length: batches }, async () => {
+    const url = new URL(baseUrl);
+    url.searchParams.set("uid", String(order.uid));
+    url.searchParams.set("server_name", String(order.server_name || "bd"));
+    if (apiKey) url.searchParams.set("key", apiKey);
+
+    try {
+      const resp = await fetch(url.toString(), {
+        headers: apiKey ? { "x-api-key": apiKey } : {},
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok && !data.message && !data.error) {
+        data.message = `HTTP ${resp.status}`;
+      }
+      return data;
+    } catch (e) {
+      return { message: e.message || "API error" };
+    }
+  });
+
+  const results = await Promise.all(requests);
+
+  let nickname = "";
+  let likesBefore = null;
+  let likesAfter = null;
+  let totalGiven = 0;
+  let lastMessage = "";
+
+  for (const data of results) {
+    const nick = data.PlayerNickname || data.nickname || data.name || "";
+    if (nick && !nickname) nickname = nick;
+
+    const beforeVal = Number(data.LikesbeforeCommand ?? data.likesBefore ?? data.likes_before);
+    const afterVal = Number(data.LikesafterCommand ?? data.likesAfter ?? data.likes_after);
+    const givenVal = Number(data.LikesGivenByAPI ?? data.likesGiven ?? data.likes_given ?? 0);
+
+    if (Number.isFinite(beforeVal)) {
+      likesBefore = likesBefore === null ? beforeVal : Math.min(likesBefore, beforeVal);
+    }
+    if (Number.isFinite(afterVal)) {
+      likesAfter = likesAfter === null ? afterVal : Math.max(likesAfter, afterVal);
+    }
+    if (Number.isFinite(givenVal) && givenVal > 0) {
+      totalGiven += givenVal;
+    }
+    if (data.message || data.error) {
+      lastMessage = String(data.message || data.error);
+    }
+  }
+
+  const hasIncrease =
+    totalGiven > 0 ||
+    (likesBefore !== null && likesAfter !== null && likesAfter > likesBefore);
+
+  return {
+    ok: hasIncrease,
+    nickname,
+    likesBefore,
+    likesGiven: totalGiven,
+    likesAfter,
+    message: lastMessage || (hasIncrease ? "" : "Лайк илова нашуд (лимит ё кулдаун)"),
+  };
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
@@ -24,7 +93,7 @@ export default async function handler(req, res) {
     const uid = String(body.uid || "").trim();
     const server_name = String(body.server_name || "bd").trim();
     const paymentInfo = String(body.paymentInfo || "").trim();
-    const packageText = String(body.packageText || "100 Лайк (100 лайк)").trim();
+    const packageText = String(body.packageText || "200 Лайк (200 лайк)").trim();
     const likesCount = parseLikesCount(packageText);
     const priceTjs = getPriceTjs(likesCount, body.price);
 
@@ -54,20 +123,32 @@ export default async function handler(req, res) {
       });
     }
 
-    const user = userSnap.val() || {};
-    const currentBalance = Number(user.balanceTjs || 0);
-    if (currentBalance < priceTjs) {
+    // 1) Атомик кам кардани баланс бо транзаксия
+    const tx = await userRef.transaction((curr) => {
+      if (!curr) return curr;
+      const curBal = Number(curr.balanceTjs || 0);
+      if (curBal < priceTjs) return;
+      return {
+        ...curr,
+        balanceTjs: curBal - priceTjs,
+        updatedAt: Date.now(),
+      };
+    });
+
+    if (!tx.committed) {
+      const curBal = Number(userSnap.val()?.balanceTjs || 0);
       return res.status(403).json({
         ok: false,
         code: "NO_BALANCE",
-        error: `Баланс нокифоя аст: даркор ${priceTjs} TJS, доред ${currentBalance} TJS. Аввал баланс пур кунед.`,
+        error: `Баланс нокифоя аст: даркор ${priceTjs} TJS, доред ${curBal} TJS.`,
       });
     }
 
     const orderId = Math.random().toString(16).slice(2, 10);
-    const order = {
+    const baseOrder = {
       id: orderId,
       tgId,
+      username: body.username || "",
       uid,
       server_name,
       paymentInfo,
@@ -75,41 +156,55 @@ export default async function handler(req, res) {
       likesCount,
       priceTjs,
       price: body.price || `${priceTjs} сомонӣ`,
-      status: "pending",
+      status: "processing",
       createdAt: Date.now(),
     };
 
-    await db.ref(`orders/${orderId}`).set(order);
+    await db.ref(`orders/${orderId}`).set(baseOrder);
 
+    // 2) Авто-ирсоли лайк (масалан 200 лайк = 2 бастаи 100-тай)
+    const result = await sendLikesBatch(baseOrder);
+    const status = result.ok ? "approved" : "failed";
+
+    if (!result.ok) {
+      await userRef.transaction((curr) => {
+        if (!curr) return curr;
+        return {
+          ...curr,
+          balanceTjs: Number(curr.balanceTjs || 0) + priceTjs,
+          updatedAt: Date.now(),
+        };
+      });
+    }
+
+    const finalOrder = {
+      ...baseOrder,
+      status,
+      result,
+      updatedAt: Date.now(),
+    };
+    await db.ref(`orders/${orderId}`).set(finalOrder);
+
+    // 3) Ҳисоботи кӯтоҳ барои админ (бе тасдиқи дастӣ)
     const botToken = (process.env.BOT_TOKEN || "").trim();
     const adminChatId = (process.env.ADMIN_CHAT_ID || "").trim();
     if (botToken && adminChatId) {
+      const summary = result.ok
+        ? `✅ <b>Авто-лайк иҷро шуд</b>\n🆔 <code>${orderId}</code> | 👤 <code>${tgId}</code>\n🎮 UID: <code>${uid}</code> (${server_name})\n📦 ${packageText} (-${priceTjs} TJS)\n➕ +${result.likesGiven} (${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"})`
+        : `⚠️ <b>Авто-лайк хато дод (баланс баргашт)</b>\n🆔 <code>${orderId}</code> | 👤 <code>${tgId}</code>\n🎮 UID: <code>${uid}</code>\n💬 ${result.message || "API error"}`;
+
       await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: adminChatId,
           parse_mode: "HTML",
-          text:
-            `🧾 <b>Фармоиши нави лайк</b>\n` +
-            `🆔 ID: <code>${orderId}</code>\n` +
-            `👤 TG ID: <code>${tgId}</code>\n` +
-            `📦 Баста: <b>${packageText}</b> (нарх: ${priceTjs} TJS)\n` +
-            `🎮 UID: <code>${uid}</code>\n` +
-            `🌐 Сервер: <b>${server_name}</b>\n` +
-            `🧾 Чек: <b>${paymentInfo || "—"}</b>\n` +
-            `⏳ Ҳолат: <b>pending</b>`,
-          reply_markup: {
-            inline_keyboard: [[
-              { text: "✅ Тасдиқ", callback_data: `approve:${orderId}` },
-              { text: "❌ Рад кардан", callback_data: `reject:${orderId}` },
-            ]],
-          },
+          text: summary,
         }),
       }).catch(() => null);
     }
 
-    return res.status(200).json({ ok: true, orderId, order });
+    return res.status(200).json({ ok: true, orderId, order: finalOrder });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Server error" });
   }
