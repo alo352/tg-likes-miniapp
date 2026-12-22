@@ -1,3 +1,5 @@
+import { getDb } from "./_firebase.js";
+
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -34,6 +36,9 @@ async function sendLikesBatch(order) {
     try {
       const resp = await fetch(url.toString(), { headers: apiKey ? { "x-api-key": apiKey } : {} });
       data = await resp.json().catch(() => ({}));
+      if (!resp.ok && !lastMessage) {
+        lastMessage = data.message || data.error || `HTTP ${resp.status}`;
+      }
     } catch (e) {
       lastMessage = e.message || "API error";
     }
@@ -53,23 +58,37 @@ async function sendLikesBatch(order) {
     if (i < batches - 1) await sleep(1200);
   }
 
-  return { ok: totalGiven > 0 || likesAfter !== null, nickname, likesBefore, likesGiven: totalGiven, likesAfter, message: lastMessage };
+  return {
+    ok: totalGiven > 0 || likesAfter !== null,
+    nickname,
+    likesBefore,
+    likesGiven: totalGiven,
+    likesAfter,
+    message: lastMessage,
+  };
 }
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(200).json({ ok: true });
 
   try {
-    const dbUrl = (process.env.FIREBASE_DB_URL || "").trim().replace(/\/+$/, "");
     const update = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const cq = update.callback_query;
-    if (!cq?.data || !dbUrl) return res.status(200).json({ ok: true });
+    if (!cq?.data) return res.status(200).json({ ok: true });
 
     const [action, orderId] = String(cq.data).split(":");
-    const r = await fetch(`${dbUrl}/orders/${encodeURIComponent(orderId)}.json`);
-    const order = await r.json().catch(() => null);
+    if (!orderId) return res.status(200).json({ ok: true });
+
+    const orderRef = getDb().ref(`orders/${orderId}`);
+    const snap = await orderRef.get();
+    const order = snap.exists() ? snap.val() : null;
+
     if (!order) {
-      await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Фармоиш ёфт нашуд", show_alert: true });
+      await callTelegram("answerCallbackQuery", {
+        callback_query_id: cq.id,
+        text: "Фармоиш ёфт нашуд",
+        show_alert: true,
+      });
       return res.status(200).json({ ok: true });
     }
 
@@ -77,20 +96,16 @@ export default async function handler(req, res) {
     const messageId = cq.message?.message_id;
 
     if (action === "reject") {
-      order.status = "rejected";
-      order.updatedAt = Date.now();
-      await fetch(`${dbUrl}/orders/${encodeURIComponent(orderId)}.json`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(order),
-      });
+      const updatedAt = Date.now();
+      await orderRef.update({ status: "rejected", updatedAt });
+
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
       if (chatId && messageId) {
         await callTelegram("editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `❌ <b>Рад карда шуд</b>\n🆔 ID: <code>${order.id}</code>\n🎮 UID: <code>${order.uid}</code>`,
+          text: `❌ <b>Рад карда шуд</b>\n🆔 ID: <code>${order.id || orderId}</code>\n🎮 UID: <code>${order.uid}</code>`,
         });
       }
       return res.status(200).json({ ok: true });
@@ -99,14 +114,11 @@ export default async function handler(req, res) {
     if (action === "approve") {
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дар ҳоли фиристодан..." });
       const result = await sendLikesBatch(order);
-      order.status = result.ok ? "approved" : "failed";
-      order.result = result;
-      order.updatedAt = Date.now();
-      await fetch(`${dbUrl}/orders/${encodeURIComponent(orderId)}.json`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(order),
-      });
+      const status = result.ok ? "approved" : "failed";
+      const updatedAt = Date.now();
+
+      await orderRef.update({ status, result, updatedAt });
+
       if (chatId && messageId) {
         const line = result.ok
           ? `✅ <b>Иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven}\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}`
@@ -115,7 +127,7 @@ export default async function handler(req, res) {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `🆔 <code>${order.id}</code> | UID: <code>${order.uid}</code>\n${line}`,
+          text: `🆔 <code>${order.id || orderId}</code> | UID: <code>${order.uid}</code>\n${line}`,
         });
       }
     }
