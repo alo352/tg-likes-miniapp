@@ -66,13 +66,17 @@ async function sendLikesBatch(order) {
     }
   }
 
+  const hasIncrease =
+    totalGiven > 0 ||
+    (likesBefore !== null && likesAfter !== null && likesAfter > likesBefore);
+
   return {
-    ok: totalGiven > 0 || likesAfter !== null,
+    ok: hasIncrease,
     nickname,
     likesBefore,
     likesGiven: totalGiven,
     likesAfter,
-    message: lastMessage,
+    message: lastMessage || (hasIncrease ? "" : "Лайк илова нашуд (лимит ё кулдаун)"),
   };
 }
 
