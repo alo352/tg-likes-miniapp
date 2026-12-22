@@ -1,93 +1,25 @@
+from __future__ import annotations
+
 import hashlib
-import hmac
-import json
 import os
 import secrets
-import sys
 import time
-from datetime import datetime, timezone
-from urllib.parse import parse_qsl
+from typing import Any, Dict, Optional
 
-import httpx
 from fastapi import FastAPI, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
 
-try:
-    import redis.asyncio as redis_async
-except ImportError:
-    redis_async = None
+app = FastAPI(title="FF LIKE SHOP Pro Dashboard")
 
-app = FastAPI()
+# In-memory demo stores (replace with Redis/PostgreSQL in production)
+USERS: Dict[str, Dict[str, Any]] = {}
+TOKENS: Dict[str, str] = {}
+TOPUP_ORDERS: Dict[str, Dict[str, Any]] = {}
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-LIKES_API_URL = os.getenv("LIKES_API_URL", "https://api.freefirelike.com/like").strip()
-LIKES_API_KEY = os.getenv("LIKES_API_KEY", "").strip()
-ALERT_CHAT_ID = os.getenv("ALERT_CHAT_ID", "").strip()
-ADMIN_KEY = os.getenv("ADMIN_KEY", "").strip()
-AUTH_SECRET = os.getenv("AUTH_SECRET", ADMIN_KEY or BOT_TOKEN or "dev-secret-change-me").strip()
-REDIS_URL = (
-    os.getenv("REDIS_URL")
-    or os.getenv("KV_URL")
-    or os.getenv("UPSTASH_REDIS_URL")
-    or ""
-).strip()
-
-try:
-    COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))
-except ValueError:
-    COOLDOWN_SECONDS = 86400
-
-try:
-    MAX_ORDERS_PER_UID = int(os.getenv("MAX_ORDERS_PER_UID", "2"))
-except ValueError:
-    MAX_ORDERS_PER_UID = 2
-
-PACK_CATALOG: dict[int, dict] = {
-    200:   {"likes": 200,   "days": 1,   "price_tjs": 2.00,   "label": "200 лайк • 1р. — 2.00 с."},
-    400:   {"likes": 400,   "days": 2,   "price_tjs": 3.80,   "label": "400 лайк • 2р. — 3.80 с."},
-    600:   {"likes": 600,   "days": 3,   "price_tjs": 5.70,   "label": "600 лайк • 3р. — 5.70 с."},
-    800:   {"likes": 800,   "days": 4,   "price_tjs": 7.60,   "label": "800 лайк • 4р. — 7.60 с."},
-    1000:  {"likes": 1000,  "days": 5,   "price_tjs": 9.50,   "label": "1000 лайк • 5р. — 9.50 с."},
-    1400:  {"likes": 1400,  "days": 7,   "price_tjs": 13.30,  "label": "1400 лайк • 7р. — 13.30 с."},
-    2000:  {"likes": 2000,  "days": 10,  "price_tjs": 19.00,  "label": "2000 лайк • 10р. — 19.00 с."},
-    3000:  {"likes": 3000,  "days": 15,  "price_tjs": 25.40,  "label": "3000 лайк • 15р. — 25.40 с."},
-    5000:  {"likes": 5000,  "days": 25,  "price_tjs": 29.47,  "label": "5000 лайк • 25р. — 29.47 с."},
-    6600:  {"likes": 6600,  "days": 33,  "price_tjs": 38.91,  "label": "6600 лайк • 33р. — 38.91 с."},
-    10000: {"likes": 10000, "days": 50,  "price_tjs": 58.95,  "label": "10000 лайк • 50р. — 58.95 с."},
-    13400: {"likes": 13400, "days": 67,  "price_tjs": 78.99,  "label": "13400 лайк • 67р. — 78.99 с."},
-    20000: {"likes": 20000, "days": 100, "price_tjs": 117.90, "label": "20000 лайк • 100р. — 117.90 с."},
-    24000: {"likes": 24000, "days": 120, "price_tjs": 141.47, "label": "24000 лайк • 120р. — 141.47 с."},
-    30000: {"likes": 30000, "days": 150, "price_tjs": 176.84, "label": "30000 лайк • 150р. — 176.84 с."},
-    40000: {"likes": 40000, "days": 200, "price_tjs": 235.79, "label": "40000 лайк • 200р. — 235.79 с."},
-}
-
-ALLOWED_PACKS: set[int] = set(PACK_CATALOG.keys()) | {100}
-
-order_history: dict[str, list[float]] = {}
-daily_likes_memory: dict[str, int] = {}
-daily_orders_memory: dict[str, int] = {}
-users_memory: dict[str, dict] = {}
-topups_memory: dict[str, dict] = {}
-_redis_client = None
-
-
-class OrderRequest(BaseModel):
-    uid: str
-    pack: int = 200
-    initData: str = ""
-
-
-class ResetUidRequest(BaseModel):
-    uid: str
+BOT_USERNAME = os.getenv("BOT_USERNAME", "parnetka")
+DC_CARD = os.getenv("DC_CARD", "9762000208700509")
+VISA_CARD = os.getenv("VISA_CARD", "4200 0000 0000 0000")
 
 
 class LoginRequest(BaseModel):
@@ -97,569 +29,545 @@ class LoginRequest(BaseModel):
 
 
 class TopupRequest(BaseModel):
-    token: str
-    method: str
-    amount_tjs: float
-    code: str | None = None
-    tg_user_id: int | None = None
-    tg_username: str | None = None
-
-
-class TopupDecideRequest(BaseModel):
+    token: str = ""
+    method: str = "dc"
+    amount_tjs: float = Field(ge=10)
     code: str
-    decision: str
+    tg_user_id: Optional[int] = None
+    tg_username: Optional[str] = None
 
 
-def get_redis_client():
-    global _redis_client
-    if not REDIS_URL or redis_async is None:
-        return None
-    if _redis_client is None:
-        _redis_client = redis_async.from_url(REDIS_URL, decode_responses=True)
-    return _redis_client
+class OrderRequest(BaseModel):
+    uid: str
+    pack: int
+    initData: str = ""
 
 
-def _day_key() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+def _hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
 
-def _normalize_email(email: str) -> str:
-    return (email or "").strip().lower()
+def _get_email_from_auth(authorization: Optional[str], fallback_token: str = "") -> Optional[str]:
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+    elif fallback_token:
+        token = fallback_token.strip()
+    return TOKENS.get(token)
 
 
-def _hash_password(password: str, salt: str) -> str:
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 120_000)
-    return digest.hex()
+DASHBOARD_HTML = r"""<!DOCTYPE html>
+<html lang="tg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FF LIKE SHOP — Pro Dashboard</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #070911;
+      --surface: rgba(16, 21, 36, 0.86);
+      --surface-2: rgba(25, 33, 56, 0.82);
+      --text: #f5f7ff;
+      --muted: #9aa6c7;
+      --cyan: #00e5ff;
+      --violet: #9b5cff;
+      --pink: #ff3b9a;
+      --emerald: #10b981;
+      --amber: #ffb020;
+      --danger: #ff4d6d;
+      --line: rgba(255, 255, 255, 0.12);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; min-height: 100vh; padding: 16px 14px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      color: var(--text); background: var(--bg); overflow-x: hidden; position: relative;
+    }
+    .aurora {
+      position: fixed; inset: -25%; z-index: -2;
+      background:
+        radial-gradient(circle at 18% 22%, rgba(0, 229, 255, 0.24), transparent 38%),
+        radial-gradient(circle at 82% 18%, rgba(155, 92, 255, 0.28), transparent 42%),
+        radial-gradient(circle at 70% 82%, rgba(255, 59, 154, 0.22), transparent 44%),
+        radial-gradient(circle at 25% 80%, rgba(16, 185, 129, 0.16), transparent 40%);
+      filter: blur(26px); animation: auroraDrift 14s ease-in-out infinite alternate;
+    }
+    .grid-overlay {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: radial-gradient(circle at 50% 25%, #000 35%, transparent 88%);
+    }
+    @keyframes auroraDrift {
+      0% { transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg); }
+      50% { transform: translate3d(3%, 2%, 0) scale(1.06) rotate(4deg); }
+      100% { transform: translate3d(-1%, 4%, 0) scale(1.03) rotate(-3deg); }
+    }
+    .wrap { max-width: 540px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo-orb {
+      width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 20px;
+      background: linear-gradient(135deg, var(--cyan), var(--violet), var(--pink));
+      background-size: 220% 220%; animation: gradShift 5s ease infinite;
+    }
+    .title {
+      font-size: 18px; font-weight: 800;
+      background: linear-gradient(90deg, #ffffff, #8be9fd, #e0aaff);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .sub { font-size: 11px; color: var(--muted); }
+    .top-right { display: flex; align-items: center; gap: 8px; }
+    .balance-chip {
+      font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.42);
+      color: #34d399; white-space: nowrap; cursor: pointer;
+    }
+    .btn-logout {
+      font-size: 11.5px; font-weight: 700; padding: 7px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer;
+    }
+    .user-bar {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 13px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+      font-size: 12px; color: var(--muted); margin-bottom: 12px;
+    }
+    .user-bar strong { color: var(--text); }
+    .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+    .menu-btn {
+      display: flex; align-items: center; gap: 9px; padding: 12px 13px; border-radius: 15px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--text);
+      font-size: 13.5px; font-weight: 800; cursor: pointer; text-align: left;
+    }
+    .menu-btn.active {
+      border-color: var(--cyan);
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(155, 92, 255, 0.18));
+      color: #ffffff;
+    }
+    .card {
+      position: relative; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 20px; padding: 16px; margin-bottom: 14px; backdrop-filter: blur(18px);
+    }
+    .card-heading { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
+    .card-sub { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.48; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 7px; }
+    input, select {
+      width: 100%; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 15px; margin-bottom: 13px; outline: none;
+    }
+    .btn {
+      width: 100%; padding: 14px 16px; border: 0; border-radius: 15px; font-size: 15px; font-weight: 800;
+      color: #070911; cursor: pointer; text-decoration: none; display: block; text-align: center;
+      background: linear-gradient(120deg, var(--cyan), var(--violet), var(--pink), var(--cyan));
+      background-size: 260% 260%; animation: gradShift 6s ease infinite;
+    }
+    .btn-pay { background: linear-gradient(120deg, var(--emerald), var(--cyan), #38bdf8); margin-top: 6px; }
+    .btn-ghost {
+      width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 13.5px; font-weight: 700;
+      cursor: pointer; margin-top: 8px; text-decoration: none; display: block; text-align: center;
+    }
+    .btn-copy {
+      padding: 6px 11px; border-radius: 10px; border: 1px solid rgba(0, 229, 255, 0.35);
+      background: rgba(0, 229, 255, 0.14); color: var(--cyan); font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    @keyframes gradShift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .method-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 13px; }
+    .method-btn {
+      padding: 12px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; text-align: left;
+    }
+    .method-btn.active { border-color: var(--emerald); background: rgba(16, 185, 129, 0.15); }
+    .method-sub { display: block; font-size: 11px; color: var(--muted); font-weight: 500; margin-top: 3px; }
+    .quick-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .amt-btn {
+      padding: 9px 6px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .amt-btn.active { border-color: var(--cyan); background: rgba(0, 229, 255, 0.15); color: var(--cyan); }
+    .pay-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line);
+      margin-bottom: 10px; font-size: 13.5px;
+    }
+    .pay-row strong { word-break: break-all; text-align: right; color: var(--cyan); }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .metric { background: var(--surface-2); border: 1px solid var(--line); border-radius: 15px; padding: 12px; }
+    .metric .k { font-size: 11px; color: var(--muted); }
+    .metric .v { font-size: 16px; font-weight: 800; margin-top: 4px; }
+    .msg {
+      margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04); font-size: 13px; color: var(--muted); line-height: 1.5;
+    }
+    .rule-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+    .amoled-overlay {
+      position: fixed; inset: 0; z-index: 999; background: #000;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .amoled-box {
+      width: 100%; max-width: 420px; text-align: center; padding: 28px 20px; border-radius: 26px;
+      background: #07090f; border: 1px solid rgba(0, 229, 255, 0.28);
+    }
+    .amoled-meta {
+      text-align: left; padding: 12px 14px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.04); font-size: 13px; margin: 14px 0 16px;
+    }
+    .amoled-meta div { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .amoled-meta span { color: var(--muted); }
+    .amoled-meta strong { color: var(--cyan); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="aurora"></div>
+  <div class="grid-overlay"></div>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <div class="logo-orb">⚡</div>
+        <div><div class="title">FF LIKE SHOP</div><div class="sub">Pro Dashboard</div></div>
+      </div>
+      <div class="top-right hidden" id="authTopActions">
+        <div class="balance-chip" id="balanceChip" onclick="refreshBalance()">Баланс: 0.00 с.</div>
+        <button type="button" class="btn-logout" onclick="logoutAccount()">Баромад</button>
+      </div>
+    </div>
+
+    <div id="authScreen">
+      <div class="card">
+        <h2 class="card-heading">Воридшавӣ ба ҳисоб</h2>
+        <p class="card-sub">Email ва пароли худро ворид кунед.</p>
+        <label for="authEmail">Email</label>
+        <input id="authEmail" type="email" placeholder="example@mail.com" />
+        <label for="authPassword">Парол</label>
+        <input id="authPassword" type="password" placeholder="••••••••" />
+        <button type="button" class="btn" id="loginBtn" onclick="loginAccount()">Ворид шудан</button>
+        <div class="msg" id="authMsg">Ҳисоби шумо дар сервер нигоҳ дошта мешавад.</div>
+      </div>
+    </div>
+
+    <div id="dashboardScreen" class="hidden">
+      <div class="user-bar">
+        <span>Ҳисоб: <strong id="activeEmail">—</strong></span>
+        <span id="tgIdLabel">ID: —</span>
+      </div>
+
+      <div class="menu-grid" id="menuGrid">
+        <button type="button" class="menu-btn active" data-sec="send_like" onclick="openSection('send_like')">🔥 Задани лайк</button>
+        <button type="button" class="menu-btn" data-sec="vip_like" onclick="openSection('vip_like')">👑 VIP LIKE</button>
+        <button type="button" class="menu-btn" data-sec="topup" onclick="openSection('topup')">💰 Пур кардан</button>
+        <button type="button" class="menu-btn" data-sec="balance" onclick="openSection('balance')">💳 Баланси ман</button>
+        <button type="button" class="menu-btn" data-sec="profile" onclick="openSection('profile')">👤 Профили ман</button>
+        <button type="button" class="menu-btn" data-sec="diamonds" onclick="openSection('diamonds')">💎 Алмаз</button>
+        <button type="button" class="menu-btn" data-sec="rules" onclick="openSection('rules')">📜 Қонунҳо</button>
+        <button type="button" class="menu-btn" data-sec="support" onclick="openSection('support')">🎧 Support</button>
+      </div>
+
+      <div id="sec_send_like" class="section">
+        <div class="card">
+          <h3 class="card-heading">🔥 Задани лайк</h3>
+          <label for="uidInput">Player UID</label>
+          <input id="uidInput" type="text" inputmode="numeric" placeholder="Масалан: 2857329577" />
+          <label for="packSelect">Баста</label>
+          <select id="packSelect">
+            <option value="200">200 лайк — 2.00 с.</option>
+            <option value="600">600 лайк — 5.70 с.</option>
+            <option value="1000">1000 лайк — 9.50 с.</option>
+            <option value="5000">5000 лайк — 29.47 с.</option>
+          </select>
+          <button type="button" class="btn" id="sendBtn" onclick="submitOrder()">Фиристодани дархост</button>
+          <div class="msg" id="resMsg">UID-ро ворид кунед.</div>
+        </div>
+      </div>
+
+      <div id="sec_vip_like" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">👑 VIP LIKE</h3>
+          <p class="card-sub">VIP 600–1200 лайк/рӯз ва Авто-лайк.</p>
+          <a class="btn" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Кушодани VIP дар бот</a>
+        </div>
+      </div>
+
+      <div id="sec_topup" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💰 Пур кардани баланс ва лимит</h3>
+          <p class="card-sub">Ҳадди ақал: 10.00 с. Чекро бо рақами <strong>Ордер</strong> дар шарҳ ба чати бот фиристед.</p>
+          <div class="method-grid" id="methodGrid">
+            <button type="button" class="method-btn active" data-method="dc" onclick="selectMethod(this)">DC Sity<span class="method-sub">TJS</span></button>
+            <button type="button" class="method-btn" data-method="visa" onclick="selectMethod(this)">Visa<span class="method-sub">TJS</span></button>
+          </div>
+          <div class="pay-row">
+            <span>Корт</span>
+            <strong id="payCardNumber">__DC_CARD__</strong>
+            <button type="button" class="btn-copy" onclick="copyText('payCardNumber')">Нусха</button>
+          </div>
+          <div class="quick-amounts">
+            <button type="button" class="amt-btn active" onclick="setAmount(10, this)">10 с.</button>
+            <button type="button" class="amt-btn" onclick="setAmount(20, this)">20 с.</button>
+            <button type="button" class="amt-btn" onclick="setAmount(50, this)">50 с.</button>
+            <button type="button" class="amt-btn" onclick="setAmount(100, this)">100 с.</button>
+          </div>
+          <input id="topupInput" type="number" min="10" step="0.5" value="10" oninput="refreshOrderCode()" />
+          <div class="pay-row">
+            <span>Ордер</span>
+            <strong id="payOrderCode">ORD-1035-WEB</strong>
+            <button type="button" class="btn-copy" onclick="copyText('payOrderCode')">Нусха</button>
+          </div>
+          <button type="button" class="btn btn-pay" onclick="confirmTopup()">✓ Пардохт кардам</button>
+          <div class="msg" id="payHint">Ҳангоми пардохт Ордер-ро дар шарҳ нависед.</div>
+        </div>
+      </div>
+
+      <div id="sec_balance" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💳 Баланси ман</h3>
+          <div class="grid"><div class="metric"><div class="k">Баланс</div><div class="v" id="balViewAmount">0.00 с.</div></div></div>
+          <button type="button" class="btn btn-pay" style="margin-top:12px;" onclick="refreshBalance()">Навсозӣ</button>
+        </div>
+      </div>
+
+      <div id="sec_profile" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">👤 Профили ман</h3>
+          <div class="pay-row"><span>Email</span><strong id="profEmail">—</strong></div>
+          <div class="pay-row"><span>Баланс</span><strong id="profBalance">0.00 с.</strong></div>
+        </div>
+      </div>
+
+      <div id="sec_diamonds" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💎 Алмаз</h3>
+          <p class="card-sub">Фармоиши алмаз тавассути бот.</p>
+          <a class="btn" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Кушодани Алмаз дар бот</a>
+        </div>
+      </div>
+
+      <div id="sec_rules" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">📜 Қонунҳо</h3>
+          <ol class="rule-list">
+            <li>UID-ро бодиққат санҷед.</li>
+            <li>Чекро бо Ордер ба чати бот фиристед.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div id="sec_support" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">🎧 Support</h3>
+          <a class="btn btn-pay" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Навиштан ба Support</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="amoledPending" class="amoled-overlay hidden">
+    <div class="amoled-box">
+      <div style="font-size:34px;">⏳</div>
+      <h3 style="margin:10px 0 6px;">Дархост сабт шуд!</h3>
+      <div class="amoled-meta">
+        <div><span>Ордер:</span><strong id="pendingOrder">—</strong></div>
+        <div><span>Усул:</span><strong id="pendingMethod">DC Sity</strong></div>
+        <div><span>Корт:</span><strong id="pendingCard">—</strong></div>
+        <div><span>Маблағ:</span><strong id="pendingAmount">10.00 с.</strong></div>
+      </div>
+      <a class="btn btn-pay" id="openBotLink" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Фиристодани чек дар бот</a>
+      <button type="button" class="btn-ghost" onclick="closeAmoled()">Бозгашт</button>
+    </div>
+  </div>
+
+  <script>
+    const PAYMENT_METHODS = {
+      dc:   { label: "DC Sity", card: "__DC_CARD__" },
+      visa: { label: "Visa",    card: "__VISA_CARD__" }
+    };
+    const BOT_USERNAME = "__BOT_USERNAME__";
+    const AUTH_KEY = "ff_shop_auth_py_v1";
+    let currentMethod = "dc";
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
+
+    function loadSession() {
+      try { return JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); } catch (_) { return null; }
+    }
+    function saveSession(s) {
+      try { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); } catch (_) {}
+    }
+    function renderAuthState() {
+      const s = loadSession();
+      const loggedIn = Boolean(s && s.email);
+      document.getElementById("authScreen").classList.toggle("hidden", loggedIn);
+      document.getElementById("dashboardScreen").classList.toggle("hidden", !loggedIn);
+      document.getElementById("authTopActions").classList.toggle("hidden", !loggedIn);
+      if (loggedIn) {
+        const bal = Number(s.balance || 0).toFixed(2) + " с.";
+        document.getElementById("activeEmail").textContent = s.email;
+        document.getElementById("balanceChip").textContent = "Баланс: " + bal;
+        document.getElementById("balViewAmount").textContent = bal;
+        document.getElementById("profEmail").textContent = s.email;
+        document.getElementById("profBalance").textContent = bal;
+      }
+    }
+    function openSection(secId) {
+      document.querySelectorAll("#menuGrid .menu-btn").forEach(b => b.classList.toggle("active", b.dataset.sec === secId));
+      document.querySelectorAll("#dashboardScreen .section").forEach(s => s.classList.toggle("hidden", s.id !== "sec_" + secId));
+      if (secId === "topup") refreshOrderCode();
+      if (secId === "balance" || secId === "profile") refreshBalance();
+    }
+    async function loginAccount() {
+      const email = document.getElementById("authEmail").value.trim().toLowerCase();
+      const password = document.getElementById("authPassword").value.trim();
+      const res = await fetch("/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, initData: tg ? tg.initData : "" })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        document.getElementById("authMsg").textContent = data.detail || "Хатои воридшавӣ.";
+        return;
+      }
+      saveSession({ email: data.email, token: data.token, balance: data.balance });
+      renderAuthState();
+    }
+    function logoutAccount() {
+      try { localStorage.removeItem(AUTH_KEY); } catch (_) {}
+      renderAuthState();
+    }
+    async function refreshBalance() {
+      const s = loadSession();
+      if (!s || !s.token) return;
+      const res = await fetch("/api/balance", { headers: { Authorization: "Bearer " + s.token } });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.ok) { s.balance = data.balance; saveSession(s); renderAuthState(); }
+    }
+    function selectMethod(btn) {
+      document.querySelectorAll("#methodGrid .method-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentMethod = btn.dataset.method;
+      document.getElementById("payCardNumber").textContent = PAYMENT_METHODS[currentMethod].card;
+      refreshOrderCode();
+    }
+    function setAmount(v, btn) {
+      document.querySelectorAll(".amt-btn").forEach(b => b.classList.remove("active"));
+      if (btn) btn.classList.add("active");
+      document.getElementById("topupInput").value = v;
+      refreshOrderCode();
+    }
+    function refreshOrderCode() {
+      const amt = Math.max(0, Math.round(parseFloat(document.getElementById("topupInput").value) || 0));
+      const tgPart = tgUser && tgUser.id ? String(tgUser.id) : "WEB";
+      const code = "ORD-" + (amt * 100 + 35) + "-" + tgPart;
+      document.getElementById("payOrderCode").textContent = code;
+      return code;
+    }
+    async function copyText(id) {
+      try { await navigator.clipboard.writeText(document.getElementById(id).textContent.trim()); } catch (_) {}
+    }
+    async function confirmTopup() {
+      const s = loadSession();
+      const amount = parseFloat(document.getElementById("topupInput").value);
+      if (!Number.isFinite(amount) || amount < 10) return;
+      const cfg = PAYMENT_METHODS[currentMethod];
+      const code = refreshOrderCode();
+      await fetch("/api/topup/request", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: s ? s.token : "", method: currentMethod, amount_tjs: amount, code,
+          tg_user_id: tgUser ? tgUser.id : null, tg_username: tgUser ? tgUser.username : null
+        })
+      }).catch(() => {});
+      document.getElementById("pendingOrder").textContent = code;
+      document.getElementById("pendingMethod").textContent = cfg.label;
+      document.getElementById("pendingCard").textContent = cfg.card;
+      document.getElementById("pendingAmount").textContent = amount.toFixed(2) + " с.";
+      document.getElementById("openBotLink").href = "https://t.me/" + BOT_USERNAME + "?start=topup_" + encodeURIComponent(code);
+      document.getElementById("amoledPending").classList.remove("hidden");
+    }
+    function closeAmoled() { document.getElementById("amoledPending").classList.add("hidden"); }
+    async function submitOrder() {
+      const uid = document.getElementById("uidInput").value.trim();
+      const pack = Number(document.getElementById("packSelect").value);
+      const res = await fetch("/api/order", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid, pack, initData: tg ? tg.initData : "" })
+      });
+      const data = await res.json();
+      document.getElementById("resMsg").textContent = data.message || data.detail || "Анҷом шуд.";
+    }
+    refreshOrderCode();
+    renderAuthState();
+    refreshBalance();
+  </script>
+</body>
+</html>
+"""
 
 
-def _make_token(email: str) -> str:
-    nonce = secrets.token_hex(8)
-    payload = f"{email}:{nonce}"
-    sig = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    return f"{payload}:{sig}"
-
-
-def _verify_token(token: str) -> str:
-    parts = (token or "").strip().split(":")
-    if len(parts) != 3:
-        raise HTTPException(status_code=401, detail="Токени нодуруст аст")
-    email, nonce, sig = parts
-    payload = f"{email}:{nonce}"
-    expected = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
-        raise HTTPException(status_code=401, detail="Токен беэътибор аст")
-    return _normalize_email(email)
-
-
-def verify_admin_key(x_admin_key: str | None) -> None:
-    if not ADMIN_KEY:
-        raise HTTPException(status_code=503, detail="ADMIN_KEY танзим нашудааст")
-    if not x_admin_key or not hmac.compare_digest(x_admin_key.strip(), ADMIN_KEY):
-        raise HTTPException(status_code=403, detail="Дастрасӣ рад шуд")
-
-
-def verify_init_data(init_data: str, bot_token: str) -> dict:
-    if not init_data or not bot_token:
-        raise HTTPException(status_code=401, detail="initData ё BOT_TOKEN мавҷуд нест")
-
-    parsed = dict(parse_qsl(init_data, keep_blank_values=True))
-    received_hash = parsed.pop("hash", None)
-    if not received_hash:
-        raise HTTPException(status_code=401, detail="hash дар initData ёфт нашуд")
-
-    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed.items()))
-    secret_key = hmac.new(b"WebAppData", bot_token.encode(), hashlib.sha256).digest()
-    calculated_hash = hmac.new(
-        secret_key, data_check_string.encode(), hashlib.sha256
-    ).hexdigest()
-
-    if not hmac.compare_digest(calculated_hash, received_hash):
-        raise HTTPException(status_code=401, detail="initData нодуруст аст")
-
-    user_raw = parsed.get("user")
-    if not user_raw:
-        return {}
-    try:
-        user_obj = json.loads(user_raw)
-        return user_obj if isinstance(user_obj, dict) else {}
-    except Exception:
-        return {}
-
-
-async def get_user_record(email: str) -> dict | None:
-    client = get_redis_client()
-    if client is not None:
-        try:
-            raw = await client.get(f"ff_user:{email}")
-            if raw:
-                return json.loads(raw)
-        except Exception as exc:
-            print(f"Redis user read error: {exc}", file=sys.stderr)
-    return users_memory.get(email)
-
-
-async def save_user_record(email: str, record: dict) -> None:
-    users_memory[email] = record
-    client = get_redis_client()
-    if client is not None:
-        try:
-            await client.set(f"ff_user:{email}", json.dumps(record))
-        except Exception as exc:
-            print(f"Redis user write error: {exc}", file=sys.stderr)
-
-
-async def save_topup_record(code: str, record: dict) -> None:
-    topups_memory[code] = record
-    client = get_redis_client()
-    if client is not None:
-        try:
-            await client.set(f"ff_topup:{code}", json.dumps(record), ex=604800)
-        except Exception as exc:
-            print(f"Redis topup write error: {exc}", file=sys.stderr)
-
-
-async def get_topup_record(code: str) -> dict | None:
-    client = get_redis_client()
-    if client is not None:
-        try:
-            raw = await client.get(f"ff_topup:{code}")
-            if raw:
-                return json.loads(raw)
-        except Exception as exc:
-            print(f"Redis topup read error: {exc}", file=sys.stderr)
-    return topups_memory.get(code)
-
-
-def extract_player_name(api_data: dict, uid: str) -> str:
-    for key in ("PlayerNickname", "nickname", "player_name", "account_name", "name", "nick"):
-        val = api_data.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return f"UID {uid}"
-
-
-def extract_region(api_data: dict) -> str:
-    for key in ("Region", "region", "server", "country"):
-        val = api_data.get(key)
-        if isinstance(val, str) and val.strip():
-            return val.strip()
-    return ""
-
-
-async def get_recent_uid_timestamps(uid: str) -> list[float]:
-    now = time.time()
-    client = get_redis_client()
-    if client is not None:
-        try:
-            key = f"ff_likes:uid:{uid}"
-            raw_items = await client.lrange(key, 0, -1)
-            timestamps: list[float] = []
-            for item in raw_items:
-                try:
-                    ts = float(item)
-                    if (now - ts) < COOLDOWN_SECONDS:
-                        timestamps.append(ts)
-                except (TypeError, ValueError):
-                    continue
-            return timestamps
-        except Exception as exc:
-            print(f"Redis read error: {exc}", file=sys.stderr)
-
-    timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
-    order_history[uid] = timestamps
-    return timestamps
-
-
-async def check_cooldown(uid: str) -> None:
-    now = time.time()
-    timestamps = await get_recent_uid_timestamps(uid)
-    if len(timestamps) >= MAX_ORDERS_PER_UID:
-        oldest = timestamps[0]
-        remaining_min = max(1, int((COOLDOWN_SECONDS - (now - oldest)) // 60))
-        raise HTTPException(
-            status_code=429,
-            detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити {MAX_ORDERS_PER_UID} бор дар 24 соат барои ин UID).",
-        )
-
-
-async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
-    now = time.time()
-    day = _day_key()
-    client = get_redis_client()
-
-    if client is not None:
-        try:
-            uid_key = f"ff_likes:uid:{uid}"
-            raw_items = await client.lrange(uid_key, 0, -1)
-            valid_ts = [
-                str(ts)
-                for item in raw_items
-                for ts in [float(item)]
-                if (now - ts) < COOLDOWN_SECONDS
-            ]
-            valid_ts.append(str(now))
-
-            pipe = client.pipeline()
-            pipe.delete(uid_key)
-            pipe.rpush(uid_key, *valid_ts)
-            pipe.expire(uid_key, COOLDOWN_SECONDS)
-
-            day_key = f"ff_likes:day:{day}"
-            day_orders_key = f"ff_likes:orders:{day}"
-            pipe.incrby(day_key, likes_given)
-            pipe.expire(day_key, 172800)
-            pipe.incr(day_orders_key)
-            pipe.expire(day_orders_key, 172800)
-
-            results = await pipe.execute()
-            return len(valid_ts), int(results[3] or likes_given)
-        except Exception as exc:
-            print(f"Redis write error: {exc}", file=sys.stderr)
-
-    timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
-    timestamps.append(now)
-    order_history[uid] = timestamps
-    daily_likes_memory[day] = daily_likes_memory.get(day, 0) + likes_given
-    daily_orders_memory[day] = daily_orders_memory.get(day, 0) + 1
-    return len(timestamps), daily_likes_memory[day]
-
-
-async def call_likes_api(uid: str, pack: int) -> dict:
-    if not LIKES_API_URL:
-        return {"simulated": True, "LikesGivenByAPI": pack, "status": 1}
-
-    params = {"uid": uid}
-    if LIKES_API_KEY:
-        params["key"] = LIKES_API_KEY
-
-    async with httpx.AsyncClient(timeout=20) as client:
-        res = await client.get(LIKES_API_URL, params=params)
-        res.raise_for_status()
-        if not res.content:
-            return {}
-        data = res.json()
-        return data if isinstance(data, dict) else {"raw": data}
-
-
-async def send_alert(text: str, reply_markup: dict | None = None) -> None:
-    if not BOT_TOKEN or not ALERT_CHAT_ID:
-        return
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    payload = {"chat_id": ALERT_CHAT_ID, "text": text}
-    if reply_markup:
-        payload["reply_markup"] = reply_markup
-    try:
-        async with httpx.AsyncClient(timeout=10) as client:
-            res = await client.post(url, json=payload)
-            if res.status_code >= 400:
-                print(f"Alert HTTP {res.status_code}: {res.text}", file=sys.stderr)
-    except Exception as exc:
-        print(f"Alert error: {exc}", file=sys.stderr)
+@app.get("/", response_class=HTMLResponse)
+def dashboard() -> HTMLResponse:
+    html = (
+        DASHBOARD_HTML.replace("__BOT_USERNAME__", BOT_USERNAME)
+        .replace("__DC_CARD__", DC_CARD)
+        .replace("__VISA_CARD__", VISA_CARD)
+    )
+    return HTMLResponse(content=html)
 
 
 @app.post("/api/auth/login")
-async def auth_login(req: LoginRequest):
-    email = _normalize_email(req.email)
-    password = (req.password or "").strip()
-    if "@" not in email or len(email) < 5:
-        raise HTTPException(status_code=400, detail="Email нодуруст аст.")
-    if len(password) < 4:
-        raise HTTPException(status_code=400, detail="Парол бояд ҳадди ақал 4 аломат бошад.")
-
-    record = await get_user_record(email)
-    if record is None:
-        salt = secrets.token_hex(8)
-        record = {
-            "email": email,
-            "salt": salt,
-            "password_hash": _hash_password(password, salt),
-            "balance": 0.0,
-            "created_at": int(time.time()),
-        }
-        await save_user_record(email, record)
-    else:
-        expected_hash = _hash_password(password, record["salt"])
-        if not hmac.compare_digest(expected_hash, record["password_hash"]):
-            raise HTTPException(status_code=401, detail="Email ё парол нодуруст аст.")
-
-    token = _make_token(email)
-    return {
-        "ok": True,
-        "token": token,
-        "email": email,
-        "balance": round(float(record.get("balance", 0.0)), 2),
-    }
+def login(req: LoginRequest) -> Dict[str, Any]:
+    email = req.email.strip().lower()
+    if "@" not in email or len(req.password.strip()) < 4:
+        raise HTTPException(status_code=400, detail="Email ё парол нодуруст аст.")
+    pw_hash = _hash_password(req.password.strip())
+    user = USERS.get(email)
+    if user is None:
+        user = {"email": email, "password_hash": pw_hash, "balance": 0.0}
+        USERS[email] = user
+    elif user["password_hash"] != pw_hash:
+        raise HTTPException(status_code=401, detail="Парол нодуруст аст.")
+    token = secrets.token_urlsafe(24)
+    TOKENS[token] = email
+    return {"ok": True, "email": email, "token": token, "balance": user["balance"]}
 
 
 @app.get("/api/balance")
-async def get_balance(authorization: str | None = Header(default=None)):
-    if not authorization or not authorization.lower().startswith("bearer "):
-        raise HTTPException(status_code=401, detail="Authorization Bearer лозим аст")
-    token = authorization.split(" ", 1)[1].strip()
-    email = _verify_token(token)
-    record = await get_user_record(email)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Ҳисоб ёфт нашуд")
-    return {
-        "ok": True,
-        "email": email,
-        "balance": round(float(record.get("balance", 0.0)), 2),
-    }
+def get_balance(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+    email = _get_email_from_auth(authorization)
+    if not email or email not in USERS:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return {"ok": True, "email": email, "balance": USERS[email]["balance"]}
 
 
 @app.post("/api/topup/request")
-async def create_topup_request(req: TopupRequest):
-    email = _verify_token(req.token)
-    method = (req.method or "").strip().lower()
-    if method not in {"dc", "visa"}:
-        raise HTTPException(status_code=400, detail="Танҳо усулҳои DC Sity (dc) ва Visa (visa) дастрасанд.")
-
-    amount = round(float(req.amount_tjs), 2)
-    if amount <= 0 or amount > 100000:
-        raise HTTPException(status_code=400, detail="Маблағ бояд аз 0 зиёд бошад.")
-
-    code = (req.code or "").strip() or f"TOP-{method.upper()}-{int(amount)}-{secrets.token_hex(2).upper()}"
-    record = {
-        "code": code,
+def topup_request(req: TopupRequest) -> Dict[str, Any]:
+    email = _get_email_from_auth(None, req.token) or "guest"
+    TOPUP_ORDERS[req.code] = {
         "email": email,
-        "method": method,
-        "amount_tjs": amount,
-        "status": "pending",
+        "method": req.method,
+        "amount_tjs": req.amount_tjs,
         "tg_user_id": req.tg_user_id,
-        "tg_username": req.tg_username or "",
+        "tg_username": req.tg_username,
+        "status": "pending",
         "created_at": int(time.time()),
     }
-    await save_topup_record(code, record)
-
-    method_label = "DC Sity" if method == "dc" else "Visa"
-    await send_alert(
-        f"Дархости нави пуркунии баланс (интизори чек):\n"
-        f"Email: {email}\n"
-        f"Telegram: @{req.tg_username or '—'} ({req.tg_user_id or '—'})\n"
-        f"Усул: {method_label}\n"
-        f"Маблағ: {amount:.2f} с.\n"
-        f"Код: {code}",
-        reply_markup={
-            "inline_keyboard": [
-                [
-                    {"text": "Тасдиқ кардан", "callback_data": f"topup_ok:{code}"},
-                    {"text": "Рад кардан", "callback_data": f"topup_no:{code}"},
-                ]
-            ]
-        },
-    )
-
-    return {"ok": True, "code": code, "status": "pending", "amount_tjs": amount, "method": method}
-
-
-@app.post("/api/admin/topup/decide")
-async def decide_topup(req: TopupDecideRequest, x_admin_key: str | None = Header(default=None)):
-    verify_admin_key(x_admin_key)
-    decision = (req.decision or "").strip().lower()
-    if decision not in {"approve", "reject"}:
-        raise HTTPException(status_code=400, detail="decision бояд approve ё reject бошад")
-
-    topup = await get_topup_record(req.code.strip())
-    if not topup:
-        raise HTTPException(status_code=404, detail="Дархости пуркунӣ ёфт нашуд")
-    if topup.get("status") != "pending":
-        return {"ok": True, "code": req.code, "status": topup.get("status")}
-
-    email = topup["email"]
-    amount = float(topup["amount_tjs"])
-    user = await get_user_record(email)
-    if user is None:
-        raise HTTPException(status_code=404, detail="Ҳисоби муштарӣ ёфт нашуд")
-
-    if decision == "approve":
-        user["balance"] = round(float(user.get("balance", 0.0)) + amount, 2)
-        await save_user_record(email, user)
-        topup["status"] = "approved"
-    else:
-        topup["status"] = "rejected"
-
-    await save_topup_record(req.code.strip(), topup)
-    return {
-        "ok": True,
-        "code": req.code.strip(),
-        "status": topup["status"],
-        "email": email,
-        "balance": round(float(user.get("balance", 0.0)), 2),
-    }
-
-
-@app.get("/api/packs")
-async def get_packs():
-    return {"ok": True, "packs": list(PACK_CATALOG.values())}
-
-
-@app.get("/api/admin/stats")
-async def admin_stats(x_admin_key: str | None = Header(default=None)):
-    verify_admin_key(x_admin_key)
-    day = _day_key()
-    client = get_redis_client()
-    if client is not None:
-        try:
-            likes_val = await client.get(f"ff_likes:day:{day}")
-            orders_val = await client.get(f"ff_likes:orders:{day}")
-            return {
-                "ok": True,
-                "storage": "redis",
-                "date_utc": day,
-                "daily_likes_total": int(likes_val or 0),
-                "daily_orders_total": int(orders_val or 0),
-                "allowed_packs": sorted(ALLOWED_PACKS),
-            }
-        except Exception as exc:
-            print(f"Redis stats error: {exc}", file=sys.stderr)
-    return {
-        "ok": True,
-        "storage": "memory",
-        "date_utc": day,
-        "daily_likes_total": daily_likes_memory.get(day, 0),
-        "daily_orders_total": daily_orders_memory.get(day, 0),
-        "allowed_packs": sorted(ALLOWED_PACKS),
-    }
-
-
-@app.post("/api/admin/reset-uid")
-async def admin_reset_uid(req: ResetUidRequest, x_admin_key: str | None = Header(default=None)):
-    verify_admin_key(x_admin_key)
-    uid = (req.uid or "").strip()
-    if not uid.isdigit() or not (5 <= len(uid) <= 15):
-        raise HTTPException(status_code=400, detail="UID бояд аз 5 то 15 рақам бошад.")
-
-    deleted_redis = 0
-    client = get_redis_client()
-    if client is not None:
-        try:
-            deleted_redis = await client.delete(f"ff_likes:uid:{uid}")
-        except Exception as exc:
-            print(f"Redis reset error: {exc}", file=sys.stderr)
-
-    deleted_memory = 1 if order_history.pop(uid, None) is not None else 0
-    return {"ok": True, "uid": uid, "redis_deleted": deleted_redis, "memory_deleted": deleted_memory}
+    return {"ok": True, "code": req.code, "status": "pending"}
 
 
 @app.post("/api/order")
-async def create_order(req: OrderRequest):
-    try:
-        user = verify_init_data(req.initData, BOT_TOKEN)
-        user_id = user.get("id")
-        username = user.get("username") or ""
-
-        uid = (req.uid or "").strip()
-        if not uid.isdigit() or not (5 <= len(uid) <= 15):
-            raise HTTPException(status_code=400, detail="Player UID бояд аз 5 то 15 рақам бошад.")
-
-        if req.pack not in ALLOWED_PACKS:
-            raise HTTPException(status_code=400, detail="Бастаи нодуруст аст.")
-
-        await check_cooldown(uid)
-
-        pack_info = PACK_CATALOG.get(req.pack)
-        calls_needed = 2 if req.pack >= 200 else 1
-        current_timestamps = await get_recent_uid_timestamps(uid)
-        remaining_quota = MAX_ORDERS_PER_UID - len(current_timestamps)
-        if remaining_quota < calls_needed:
-            raise HTTPException(
-                status_code=429,
-                detail=f"Барои бастаи {req.pack} лимити кофӣ нест (боқимонда: {max(0, remaining_quota)}/{MAX_ORDERS_PER_UID} дар 24 соат).",
-            )
-
-        total_likes_given = 0
-        likes_before = None
-        likes_after = None
-        player_name = f"UID {uid}"
-        region = ""
-        last_status = None
-        last_source = ""
-        any_charged = False
-        used_count = len(current_timestamps)
-        daily_total = 0
-        last_api_data: dict = {}
-
-        for i in range(calls_needed):
-            try:
-                api_data = await call_likes_api(uid, 100 if req.pack >= 200 else req.pack)
-            except httpx.HTTPError as exc:
-                print(f"API HTTP error for UID {uid} (call {i + 1}): {exc}", file=sys.stderr)
-                if total_likes_given == 0:
-                    raise HTTPException(status_code=502, detail="Хато дар пайвастшавӣ бо сервери API.")
-                break
-
-            last_api_data = api_data
-            likes_raw = api_data.get("LikesGivenByAPI", 0)
-            try:
-                likes_given = int(likes_raw or 0)
-            except (TypeError, ValueError):
-                likes_given = 0
-
-            charged = bool(api_data.get("charged_this_request", False))
-            source = str(api_data.get("server_source") or "")
-            last_status = api_data.get("status")
-            last_source = source
-            any_charged = any_charged or charged
-
-            player_name = extract_player_name(api_data, uid)
-            region = extract_region(api_data) or region
-
-            if likes_given <= 0 or (source == "backup" and not charged):
-                if total_likes_given == 0:
-                    return {
-                        "ok": False,
-                        "message": "Ҳоло лайк фиристода нашуд (лимит сарф нашуд). Лутфан баъдтар санҷед.",
-                        "player_name": player_name,
-                        "region": region,
-                        "likes_given": 0,
-                        "status": last_status,
-                        "server_source": last_source,
-                        "charged": charged,
-                    }
-                break
-
-            if likes_before is None:
-                likes_before = api_data.get("LikesbeforeCommand")
-            likes_after = api_data.get("LikesafterCommand")
-            total_likes_given += likes_given
-            used_count, daily_total = await record_order_and_stats(uid, likes_given)
-
-        price_tjs = pack_info["price_tjs"] if pack_info else None
-        days = pack_info["days"] if pack_info else 1
-        price_line = f"Нарх: {price_tjs:.2f} с. ({days} рӯз)\n" if price_tjs is not None else ""
-
-        await send_alert(
-            f"Фармоиши нав!\n"
-            f"Корбар: @{username or user_id} ({user_id})\n"
-            f"Ном: {player_name}\n"
-            f"UID: {uid}\n"
-            f"Баста: {req.pack}\n"
-            f"{price_line}"
-            f"Лайк дода шуд: +{total_likes_given}\n"
-            f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
-            f"Ҷамъи лайкҳои имрӯз: {daily_total}"
-        )
-
-        return {
-            "ok": True,
-            "message": f"Фармоиш барои {player_name} ({total_likes_given} Likes) бомуваффақият анҷом шуд ({used_count}/{MAX_ORDERS_PER_UID}).",
-            "player_name": player_name,
-            "region": region,
-            "pack": req.pack,
-            "days": days,
-            "price_tjs": price_tjs,
-            "likes_given": total_likes_given,
-            "orders_used": used_count,
-            "max_orders": MAX_ORDERS_PER_UID,
-            "daily_likes_total": daily_total,
-            "likes_before": likes_before,
-            "likes_after": likes_after,
-            "status": last_status,
-            "server_source": last_source,
-            "charged": any_charged,
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        print(f"UNHANDLED /api/order error: {type(exc).__name__}: {exc}", file=sys.stderr)
-        raise HTTPException(status_code=500, detail=f"Хатои дохилӣ: {type(exc).__name__}")
+def create_order(req: OrderRequest) -> Dict[str, Any]:
+    if not req.uid.isdigit() or not (5 <= len(req.uid) <= 15):
+        raise HTTPException(status_code=400, detail="UID нодуруст аст.")
+    return {
+        "ok": True,
+        "uid": req.uid,
+        "pack": req.pack,
+        "message": f"Дархости {req.pack} лайк барои UID {req.uid} сабт шуд.",
+    }
