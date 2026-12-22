@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import sys
 import time
 from datetime import datetime, timezone
@@ -32,6 +33,7 @@ LIKES_API_URL = os.getenv("LIKES_API_URL", "https://api.freefirelike.com/like").
 LIKES_API_KEY = os.getenv("LIKES_API_KEY", "").strip()
 ALERT_CHAT_ID = os.getenv("ALERT_CHAT_ID", "").strip()
 ADMIN_KEY = os.getenv("ADMIN_KEY", "").strip()
+AUTH_SECRET = os.getenv("AUTH_SECRET", ADMIN_KEY or BOT_TOKEN or "dev-secret-change-me").strip()
 REDIS_URL = (
     os.getenv("REDIS_URL")
     or os.getenv("KV_URL")
@@ -40,16 +42,15 @@ REDIS_URL = (
 ).strip()
 
 try:
-    COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))  # 24 соат
+    COOLDOWN_SECONDS = int(os.getenv("COOLDOWN_SECONDS", "86400"))
 except ValueError:
     COOLDOWN_SECONDS = 86400
 
 try:
-    MAX_ORDERS_PER_UID = int(os.getenv("MAX_ORDERS_PER_UID", "2"))  # 2 бор дар 24 соат барои як UID
+    MAX_ORDERS_PER_UID = int(os.getenv("MAX_ORDERS_PER_UID", "2"))
 except ValueError:
     MAX_ORDERS_PER_UID = 2
 
-# Бастаҳо ва нархҳо (мувофиқи ҷадвал: лайк, рӯз, нарх ба сомонӣ)
 PACK_CATALOG: dict[int, dict] = {
     200:   {"likes": 200,   "days": 1,   "price_tjs": 2.00,   "label": "200 лайк • 1р. — 2.00 с."},
     400:   {"likes": 400,   "days": 2,   "price_tjs": 3.80,   "label": "400 лайк • 2р. — 3.80 с."},
@@ -69,24 +70,44 @@ PACK_CATALOG: dict[int, dict] = {
     40000: {"likes": 40000, "days": 200, "price_tjs": 235.79, "label": "40000 лайк • 200р. — 235.79 с."},
 }
 
-# Ҳамаи бастаҳои иҷозатдодашуда (инчунин 100 барои санҷиш ё як даъват)
 ALLOWED_PACKS: set[int] = set(PACK_CATALOG.keys()) | {100}
 
-# Fallback дар хотира (агар REDIS_URL танзим нашуда бошад ё дастнорас бошад)
 order_history: dict[str, list[float]] = {}
 daily_likes_memory: dict[str, int] = {}
 daily_orders_memory: dict[str, int] = {}
+users_memory: dict[str, dict] = {}
+topups_memory: dict[str, dict] = {}
 _redis_client = None
 
 
 class OrderRequest(BaseModel):
     uid: str
     pack: int = 200
-    initData: str
+    initData: str = ""
 
 
 class ResetUidRequest(BaseModel):
     uid: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+    initData: str = ""
+
+
+class TopupRequest(BaseModel):
+    token: str
+    method: str
+    amount_tjs: float
+    code: str | None = None
+    tg_user_id: int | None = None
+    tg_username: str | None = None
+
+
+class TopupDecideRequest(BaseModel):
+    code: str
+    decision: str
 
 
 def get_redis_client():
@@ -102,6 +123,34 @@ def _day_key() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def _hash_password(password: str, salt: str) -> str:
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 120_000)
+    return digest.hex()
+
+
+def _make_token(email: str) -> str:
+    nonce = secrets.token_hex(8)
+    payload = f"{email}:{nonce}"
+    sig = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig}"
+
+
+def _verify_token(token: str) -> str:
+    parts = (token or "").strip().split(":")
+    if len(parts) != 3:
+        raise HTTPException(status_code=401, detail="Токени нодуруст аст")
+    email, nonce, sig = parts
+    payload = f"{email}:{nonce}"
+    expected = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, sig):
+        raise HTTPException(status_code=401, detail="Токен беэътибор аст")
+    return _normalize_email(email)
+
+
 def verify_admin_key(x_admin_key: str | None) -> None:
     if not ADMIN_KEY:
         raise HTTPException(status_code=503, detail="ADMIN_KEY танзим нашудааст")
@@ -110,7 +159,6 @@ def verify_admin_key(x_admin_key: str | None) -> None:
 
 
 def verify_init_data(init_data: str, bot_token: str) -> dict:
-    """Санҷиши амниятии initData аз Telegram WebApp."""
     if not init_data or not bot_token:
         raise HTTPException(status_code=401, detail="initData ё BOT_TOKEN мавҷуд нест")
 
@@ -136,6 +184,50 @@ def verify_init_data(init_data: str, bot_token: str) -> dict:
         return user_obj if isinstance(user_obj, dict) else {}
     except Exception:
         return {}
+
+
+async def get_user_record(email: str) -> dict | None:
+    client = get_redis_client()
+    if client is not None:
+        try:
+            raw = await client.get(f"ff_user:{email}")
+            if raw:
+                return json.loads(raw)
+        except Exception as exc:
+            print(f"Redis user read error: {exc}", file=sys.stderr)
+    return users_memory.get(email)
+
+
+async def save_user_record(email: str, record: dict) -> None:
+    users_memory[email] = record
+    client = get_redis_client()
+    if client is not None:
+        try:
+            await client.set(f"ff_user:{email}", json.dumps(record))
+        except Exception as exc:
+            print(f"Redis user write error: {exc}", file=sys.stderr)
+
+
+async def save_topup_record(code: str, record: dict) -> None:
+    topups_memory[code] = record
+    client = get_redis_client()
+    if client is not None:
+        try:
+            await client.set(f"ff_topup:{code}", json.dumps(record), ex=604800)
+        except Exception as exc:
+            print(f"Redis topup write error: {exc}", file=sys.stderr)
+
+
+async def get_topup_record(code: str) -> dict | None:
+    client = get_redis_client()
+    if client is not None:
+        try:
+            raw = await client.get(f"ff_topup:{code}")
+            if raw:
+                return json.loads(raw)
+        except Exception as exc:
+            print(f"Redis topup read error: {exc}", file=sys.stderr)
+    return topups_memory.get(code)
 
 
 def extract_player_name(api_data: dict, uid: str) -> str:
@@ -179,13 +271,11 @@ async def get_recent_uid_timestamps(uid: str) -> list[float]:
 
 
 async def check_cooldown(uid: str) -> None:
-    """Санҷиши лимит: то MAX_ORDERS_PER_UID (2 бор) дар 24 соат ТАНҲО барои UID."""
     now = time.time()
     timestamps = await get_recent_uid_timestamps(uid)
     if len(timestamps) >= MAX_ORDERS_PER_UID:
         oldest = timestamps[0]
         remaining_min = max(1, int((COOLDOWN_SECONDS - (now - oldest)) // 60))
-        print(f"RATE_LIMIT uid={uid} remaining_min={remaining_min}", file=sys.stderr)
         raise HTTPException(
             status_code=429,
             detail=f"Лутфан {remaining_min} дақиқа интизор шавед (лимити {MAX_ORDERS_PER_UID} бор дар 24 соат барои ин UID).",
@@ -193,7 +283,6 @@ async def check_cooldown(uid: str) -> None:
 
 
 async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
-    """Сабти фармоиш ва зиёд кардани омори рӯзонаи лайкҳо дар Redis (ё хотира)."""
     now = time.time()
     day = _day_key()
     client = get_redis_client()
@@ -218,28 +307,24 @@ async def record_order_and_stats(uid: str, likes_given: int) -> tuple[int, int]:
             day_key = f"ff_likes:day:{day}"
             day_orders_key = f"ff_likes:orders:{day}"
             pipe.incrby(day_key, likes_given)
-            pipe.expire(day_key, 172800)  # 48 соат
+            pipe.expire(day_key, 172800)
             pipe.incr(day_orders_key)
             pipe.expire(day_orders_key, 172800)
 
             results = await pipe.execute()
-            used_count = len(valid_ts)
-            daily_total = int(results[3] or likes_given)
-            return used_count, daily_total
+            return len(valid_ts), int(results[3] or likes_given)
         except Exception as exc:
             print(f"Redis write error: {exc}", file=sys.stderr)
 
     timestamps = [t for t in order_history.get(uid, []) if (now - t) < COOLDOWN_SECONDS]
     timestamps.append(now)
     order_history[uid] = timestamps
-
     daily_likes_memory[day] = daily_likes_memory.get(day, 0) + likes_given
     daily_orders_memory[day] = daily_orders_memory.get(day, 0) + 1
     return len(timestamps), daily_likes_memory[day]
 
 
 async def call_likes_api(uid: str, pack: int) -> dict:
-    """Дархости GET ба API-и беруна: https://api.freefirelike.com/like?key=...&uid=..."""
     if not LIKES_API_URL:
         return {"simulated": True, "LikesGivenByAPI": pack, "status": 1}
 
@@ -256,27 +341,156 @@ async def call_likes_api(uid: str, pack: int) -> dict:
         return data if isinstance(data, dict) else {"raw": data}
 
 
-async def send_alert(text: str) -> None:
-    """Фиристодани огоҳинома ба канал ё гурӯҳ."""
+async def send_alert(text: str, reply_markup: dict | None = None) -> None:
     if not BOT_TOKEN or not ALERT_CHAT_ID:
         return
     url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    payload = {"chat_id": ALERT_CHAT_ID, "text": text}
+    if reply_markup:
+        payload["reply_markup"] = reply_markup
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            res = await client.post(url, json={"chat_id": ALERT_CHAT_ID, "text": text})
+            res = await client.post(url, json=payload)
             if res.status_code >= 400:
                 print(f"Alert HTTP {res.status_code}: {res.text}", file=sys.stderr)
     except Exception as exc:
         print(f"Alert error: {exc}", file=sys.stderr)
 
 
-@app.get("/api/packs")
-async def get_packs():
-    """Рӯйхати пурраи бастаҳо ва нархҳо барои Mini App."""
+@app.post("/api/auth/login")
+async def auth_login(req: LoginRequest):
+    email = _normalize_email(req.email)
+    password = (req.password or "").strip()
+    if "@" not in email or len(email) < 5:
+        raise HTTPException(status_code=400, detail="Email нодуруст аст.")
+    if len(password) < 4:
+        raise HTTPException(status_code=400, detail="Парол бояд ҳадди ақал 4 аломат бошад.")
+
+    record = await get_user_record(email)
+    if record is None:
+        salt = secrets.token_hex(8)
+        record = {
+            "email": email,
+            "salt": salt,
+            "password_hash": _hash_password(password, salt),
+            "balance": 0.0,
+            "created_at": int(time.time()),
+        }
+        await save_user_record(email, record)
+    else:
+        expected_hash = _hash_password(password, record["salt"])
+        if not hmac.compare_digest(expected_hash, record["password_hash"]):
+            raise HTTPException(status_code=401, detail="Email ё парол нодуруст аст.")
+
+    token = _make_token(email)
     return {
         "ok": True,
-        "packs": list(PACK_CATALOG.values()),
+        "token": token,
+        "email": email,
+        "balance": round(float(record.get("balance", 0.0)), 2),
     }
+
+
+@app.get("/api/balance")
+async def get_balance(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authorization Bearer лозим аст")
+    token = authorization.split(" ", 1)[1].strip()
+    email = _verify_token(token)
+    record = await get_user_record(email)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Ҳисоб ёфт нашуд")
+    return {
+        "ok": True,
+        "email": email,
+        "balance": round(float(record.get("balance", 0.0)), 2),
+    }
+
+
+@app.post("/api/topup/request")
+async def create_topup_request(req: TopupRequest):
+    email = _verify_token(req.token)
+    method = (req.method or "").strip().lower()
+    if method not in {"dc", "visa"}:
+        raise HTTPException(status_code=400, detail="Танҳо усулҳои DC Sity (dc) ва Visa (visa) дастрасанд.")
+
+    amount = round(float(req.amount_tjs), 2)
+    if amount <= 0 or amount > 100000:
+        raise HTTPException(status_code=400, detail="Маблағ бояд аз 0 зиёд бошад.")
+
+    code = (req.code or "").strip() or f"TOP-{method.upper()}-{int(amount)}-{secrets.token_hex(2).upper()}"
+    record = {
+        "code": code,
+        "email": email,
+        "method": method,
+        "amount_tjs": amount,
+        "status": "pending",
+        "tg_user_id": req.tg_user_id,
+        "tg_username": req.tg_username or "",
+        "created_at": int(time.time()),
+    }
+    await save_topup_record(code, record)
+
+    method_label = "DC Sity" if method == "dc" else "Visa"
+    await send_alert(
+        f"Дархости нави пуркунии баланс (интизори чек):\n"
+        f"Email: {email}\n"
+        f"Telegram: @{req.tg_username or '—'} ({req.tg_user_id or '—'})\n"
+        f"Усул: {method_label}\n"
+        f"Маблағ: {amount:.2f} с.\n"
+        f"Код: {code}",
+        reply_markup={
+            "inline_keyboard": [
+                [
+                    {"text": "Тасдиқ кардан", "callback_data": f"topup_ok:{code}"},
+                    {"text": "Рад кардан", "callback_data": f"topup_no:{code}"},
+                ]
+            ]
+        },
+    )
+
+    return {"ok": True, "code": code, "status": "pending", "amount_tjs": amount, "method": method}
+
+
+@app.post("/api/admin/topup/decide")
+async def decide_topup(req: TopupDecideRequest, x_admin_key: str | None = Header(default=None)):
+    verify_admin_key(x_admin_key)
+    decision = (req.decision or "").strip().lower()
+    if decision not in {"approve", "reject"}:
+        raise HTTPException(status_code=400, detail="decision бояд approve ё reject бошад")
+
+    topup = await get_topup_record(req.code.strip())
+    if not topup:
+        raise HTTPException(status_code=404, detail="Дархости пуркунӣ ёфт нашуд")
+    if topup.get("status") != "pending":
+        return {"ok": True, "code": req.code, "status": topup.get("status")}
+
+    email = topup["email"]
+    amount = float(topup["amount_tjs"])
+    user = await get_user_record(email)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Ҳисоби муштарӣ ёфт нашуд")
+
+    if decision == "approve":
+        user["balance"] = round(float(user.get("balance", 0.0)) + amount, 2)
+        await save_user_record(email, user)
+        topup["status"] = "approved"
+    else:
+        topup["status"] = "rejected"
+
+    await save_topup_record(req.code.strip(), topup)
+    return {
+        "ok": True,
+        "code": req.code.strip(),
+        "status": topup["status"],
+        "email": email,
+        "balance": round(float(user.get("balance", 0.0)), 2),
+    }
+
+
+@app.get("/api/packs")
+async def get_packs():
+    return {"ok": True, "packs": list(PACK_CATALOG.values())}
 
 
 @app.get("/api/admin/stats")
@@ -284,7 +498,6 @@ async def admin_stats(x_admin_key: str | None = Header(default=None)):
     verify_admin_key(x_admin_key)
     day = _day_key()
     client = get_redis_client()
-
     if client is not None:
         try:
             likes_val = await client.get(f"ff_likes:day:{day}")
@@ -299,7 +512,6 @@ async def admin_stats(x_admin_key: str | None = Header(default=None)):
             }
         except Exception as exc:
             print(f"Redis stats error: {exc}", file=sys.stderr)
-
     return {
         "ok": True,
         "storage": "memory",
@@ -326,13 +538,7 @@ async def admin_reset_uid(req: ResetUidRequest, x_admin_key: str | None = Header
             print(f"Redis reset error: {exc}", file=sys.stderr)
 
     deleted_memory = 1 if order_history.pop(uid, None) is not None else 0
-    print(f"ADMIN_RESET uid={uid} redis={deleted_redis} memory={deleted_memory}", file=sys.stderr)
-    return {
-        "ok": True,
-        "uid": uid,
-        "redis_deleted": deleted_redis,
-        "memory_deleted": deleted_memory,
-    }
+    return {"ok": True, "uid": uid, "redis_deleted": deleted_redis, "memory_deleted": deleted_memory}
 
 
 @app.post("/api/order")
@@ -347,14 +553,10 @@ async def create_order(req: OrderRequest):
             raise HTTPException(status_code=400, detail="Player UID бояд аз 5 то 15 рақам бошад.")
 
         if req.pack not in ALLOWED_PACKS:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Бастаи нодуруст аст. Бастаҳои иҷозатдодашуда: {sorted(ALLOWED_PACKS)}.",
-            )
+            raise HTTPException(status_code=400, detail="Бастаи нодуруст аст.")
 
         await check_cooldown(uid)
 
-        # Барои бастаи 200 (ё бастаҳои калонтар, ки дар як рӯз 200 лайк мегиранд) 2 даъвати пайдарпай
         pack_info = PACK_CATALOG.get(req.pack)
         calls_needed = 2 if req.pack >= 200 else 1
         current_timestamps = await get_recent_uid_timestamps(uid)
@@ -402,11 +604,6 @@ async def create_order(req: OrderRequest):
             player_name = extract_player_name(api_data, uid)
             region = extract_region(api_data) or region
 
-            print(
-                f"ORDER uid={uid} user={user_id} pack={req.pack} call={i + 1}/{calls_needed} "
-                f"likes_given={likes_given} status={last_status} source={source} charged={charged}"
-            )
-
             if likes_given <= 0 or (source == "backup" and not charged):
                 if total_likes_given == 0:
                     return {
@@ -440,8 +637,7 @@ async def create_order(req: OrderRequest):
             f"{price_line}"
             f"Лайк дода шуд: +{total_likes_given}\n"
             f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
-            f"Ҷамъи лайкҳои имрӯз: {daily_total}\n"
-            f"Манбаъ: {last_source or 'main'}"
+            f"Ҷамъи лайкҳои имрӯз: {daily_total}"
         )
 
         return {
@@ -458,8 +654,6 @@ async def create_order(req: OrderRequest):
             "daily_likes_total": daily_total,
             "likes_before": likes_before,
             "likes_after": likes_after,
-            "daily_remaining": last_api_data.get("daily_remaining"),
-            "monthly_remaining": last_api_data.get("monthly_remaining"),
             "status": last_status,
             "server_source": last_source,
             "charged": any_charged,
