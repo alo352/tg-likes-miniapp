@@ -261,6 +261,64 @@
     }
     .amt.active { border-color: var(--accent-2); background: rgba(0, 229, 168, 0.14); color: var(--accent-2); }
 
+    .pay-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+    .pay-card {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      border-radius: 16px;
+      padding: 11px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      text-align: left;
+      color: var(--text);
+      transition: all 0.2s var(--ease);
+    }
+    .pay-card.active {
+      border-color: var(--accent-2);
+      background: rgba(0, 229, 168, 0.12);
+      box-shadow: 0 0 0 2px rgba(0, 229, 168, 0.18);
+    }
+    .pay-badge {
+      width: 34px; height: 34px; border-radius: 11px;
+      display: grid; place-items: center; font-weight: 900; font-size: 12px; flex: 0 0 auto;
+    }
+    .pay-badge.alif { background: rgba(0, 229, 168, 0.2); color: #00e5a8; }
+    .pay-badge.dc { background: rgba(56, 189, 248, 0.22); color: #38bdf8; }
+    .pay-title { font-size: 13px; font-weight: 800; }
+    .pay-sub { font-size: 10.5px; color: var(--muted); }
+
+    .requisit-box {
+      border-radius: 16px;
+      padding: 12px;
+      background: #06090f;
+      border: 1px solid rgba(109, 93, 252, 0.35);
+      margin-bottom: 12px;
+    }
+    .req-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .req-num { font-size: 16px; font-weight: 900; color: var(--accent-2); letter-spacing: 0.4px; }
+    .copy-btn {
+      border: 1px solid rgba(0, 229, 168, 0.4);
+      background: rgba(0, 229, 168, 0.14);
+      color: var(--accent-2);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .timer-row {
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      color: #facc15;
+      font-weight: 700;
+    }
+    .timer-row.expired { color: var(--danger); }
+
     .chart-wrap {
       margin-top: 10px;
       border-radius: 16px;
@@ -418,13 +476,47 @@
         <div class="field">
           <input id="customAmt" type="number" min="2" value="100" placeholder="Ё маблағи дилхоҳ — аз 2 TJS" />
         </div>
-        <div class="field">
-          <input id="topupReceipt" placeholder="Рақами чек (Alif / DC)" />
+
+        <label>2. Усули пардохтро интихоб кунед</label>
+        <div class="pay-methods">
+          <button class="pay-card active" id="method-alif" type="button" onclick="pickPayMethod('alif')">
+            <div class="pay-badge alif">A</div>
+            <div>
+              <div class="pay-title">Alif</div>
+              <div class="pay-sub">Корт / Ҳамён</div>
+            </div>
+          </button>
+          <button class="pay-card" id="method-dc" type="button" onclick="pickPayMethod('dc')">
+            <div class="pay-badge dc">DC</div>
+            <div>
+              <div class="pay-title">Dushanbe City</div>
+              <div class="pay-sub">Барномаи DC</div>
+            </div>
+          </button>
         </div>
-        <button class="btn" type="button" onclick="payTopup()">Пур кардани баланс (TJS)</button>
-        <p style="font-size:11px;color:var(--muted);margin:10px 2px 0;text-align:center;">
-          Пардохт пас аз тасдиқи чек аз ҷониби админ (@parnetka) ворид мешавад.
-        </p>
+
+        <div class="requisit-box">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px;" id="reqLabel">Рақами корти Alif:</div>
+          <div class="req-top">
+            <div class="req-num" id="reqNumber">+992 90 000 00 00</div>
+            <button class="copy-btn" type="button" onclick="copyReq()">Нусха</button>
+          </div>
+          <div class="timer-row" id="timerRow">
+            <span>⏳ Вақти гузаронидани пул: <b id="timerText">15:00</b></span>
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4;">
+            Шумо то 15 дақиқа вақт доред пулро гузаронед, вагарна пас аз 15 дақиқа пардохт намегузарад.
+          </div>
+        </div>
+
+        <div class="field">
+          <input id="topupReceipt" placeholder="Эзоҳ ё рақами чек (ихтиёрӣ)" />
+        </div>
+
+        <button class="btn" id="paidBtn" type="button" onclick="payTopup()">Пардохт кардам</button>
+        <div id="topupHint" style="font-size:11.5px;color:var(--accent-2);margin:10px 2px 0;text-align:center;line-height:1.45;">
+          Пас аз пахши «Пардохт кардам», чекро дар ҳамин бот фиристед.
+        </div>
       </div>
     </section>
 
@@ -475,6 +567,11 @@
   </nav>
 
   <script>
+    const PAY_REQUISITES = {
+      alif: { label: "Рақами корти Alif:", number: "4444888816473593" },
+      dc:   { label: "Рақами Dushanbe City (DC):", number: "9762000208700509" },
+    };
+
     const tg = window.Telegram?.WebApp;
     if (tg) {
       tg.ready();
@@ -487,7 +584,55 @@
 
     let selectedPackage = "200 Лайк (200 лайк)";
     let selectedPrice = "6 сомонӣ";
+    let selectedMethod = "alif";
     let pollTimer = null;
+    let countdownTimer = null;
+    let expiresAtMs = Date.now() + 15 * 60 * 1000;
+
+    function updateCountdown() {
+      const left = Math.max(0, expiresAtMs - Date.now());
+      const mins = Math.floor(left / 60000);
+      const secs = Math.floor((left % 60000) / 1000);
+      const textEl = document.getElementById("timerText");
+      const rowEl = document.getElementById("timerRow");
+      const paidBtn = document.getElementById("paidBtn");
+
+      if (textEl) textEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+
+      if (left <= 0) {
+        rowEl?.classList.add("expired");
+        if (rowEl) rowEl.innerHTML = `<span>⛔ Вақти 15 дақиқа тамом шуд — пардохт баста аст.</span>`;
+        if (paidBtn) paidBtn.disabled = true;
+      } else {
+        rowEl?.classList.remove("expired");
+        if (paidBtn) paidBtn.disabled = false;
+      }
+    }
+
+    function startCountdown(targetMs) {
+      expiresAtMs = targetMs || (Date.now() + 15 * 60 * 1000);
+      clearInterval(countdownTimer);
+      updateCountdown();
+      countdownTimer = setInterval(updateCountdown, 1000);
+    }
+
+    function pickPayMethod(method) {
+      selectedMethod = method;
+      document.getElementById("method-alif")?.classList.toggle("active", method === "alif");
+      document.getElementById("method-dc")?.classList.toggle("active", method === "dc");
+      const info = PAY_REQUISITES[method] || PAY_REQUISITES.alif;
+      document.getElementById("reqLabel").textContent = info.label;
+      document.getElementById("reqNumber").textContent = info.number;
+      tg?.HapticFeedback?.selectionChanged?.();
+    }
+
+    function copyReq() {
+      const num = document.getElementById("reqNumber")?.textContent?.trim() || "";
+      if (!num) return;
+      navigator.clipboard?.writeText?.(num).catch(() => null);
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+      alert(`Рақам нусха шуд: ${num}`);
+    }
 
     function dismissKeyboard() {
       const active = document.activeElement;
@@ -507,7 +652,10 @@
       });
       if (name === "orders") renderHistory();
       if (name === "stats") renderStats();
-      if (name === "balance") loadUserProfile();
+      if (name === "balance") {
+        startCountdown(expiresAtMs > Date.now() ? expiresAtMs : Date.now() + 15 * 60 * 1000);
+        loadUserProfile();
+      }
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
@@ -527,8 +675,14 @@
     }
 
     async function payTopup() {
-      const tgId = tg?.initDataUnsafe?.user?.id || "";
-      const username = tg?.initDataUnsafe?.user?.username || "";
+      if (Date.now() > expiresAtMs) {
+        return alert("Вақти 15 дақиқа тамом шуд. Саҳифаро нав кунед.");
+      }
+
+      const user = tg?.initDataUnsafe?.user || {};
+      const tgId = user.id || "";
+      const username = user.username || "";
+      const fullName = [user.first_name, user.last_name].filter(Boolean).join(" ").trim() || username;
       const amount = Number(document.getElementById("customAmt").value || 0);
       const receipt = document.getElementById("topupReceipt")?.value.trim() || "";
 
@@ -539,12 +693,15 @@
         const res = await fetch("/api/topup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tgId, username, amount, receipt }),
+          body: JSON.stringify({ tgId, username, fullName, method: selectedMethod, amount, receipt }),
         });
         const data = await res.json();
         if (!data.ok) return alert(data.error || "Хато");
 
-        alert(`Дархост рафт (#${data.topupId}). Баъди тасдиқ +${data.limitsToAdd} лимит мешавад.`);
+        if (data.expiresAt) startCountdown(Number(data.expiresAt));
+        document.getElementById("topupHint").textContent =
+          `Дархости #${data.topupId} сабт шуд. Лутфан акси чекро дар ҳамин бот фиристед ва интизор шавед.`;
+        alert("Лутфан акси чекро дар ҳамин бот равон кунед ва интизор шавед.");
         tg?.HapticFeedback?.notificationOccurred?.("success");
       } catch (err) {
         alert(err.message || "Хатои шабака");
@@ -742,6 +899,7 @@
       } catch (_) {}
     }
 
+    startCountdown(Date.now() + 15 * 60 * 1000);
     loadUserProfile();
   </script>
 </body>
