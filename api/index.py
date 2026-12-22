@@ -49,14 +49,28 @@ try:
 except ValueError:
     MAX_ORDERS_PER_UID = 2
 
-raw_allowed_packs = os.getenv("ALLOWED_PACKS", "100,200")
-ALLOWED_PACKS: set[int] = set()
-for part in raw_allowed_packs.split(","):
-    part = part.strip()
-    if part.isdigit() and int(part) > 0:
-        ALLOWED_PACKS.add(int(part))
-if not ALLOWED_PACKS:
-    ALLOWED_PACKS = {100, 200}
+# Бастаҳо ва нархҳо (мувофиқи ҷадвал: лайк, рӯз, нарх ба сомонӣ)
+PACK_CATALOG: dict[int, dict] = {
+    200:   {"likes": 200,   "days": 1,   "price_tjs": 2.00,   "label": "200 лайк • 1р. — 2.00 с."},
+    400:   {"likes": 400,   "days": 2,   "price_tjs": 3.80,   "label": "400 лайк • 2р. — 3.80 с."},
+    600:   {"likes": 600,   "days": 3,   "price_tjs": 5.70,   "label": "600 лайк • 3р. — 5.70 с."},
+    800:   {"likes": 800,   "days": 4,   "price_tjs": 7.60,   "label": "800 лайк • 4р. — 7.60 с."},
+    1000:  {"likes": 1000,  "days": 5,   "price_tjs": 9.50,   "label": "1000 лайк • 5р. — 9.50 с."},
+    1400:  {"likes": 1400,  "days": 7,   "price_tjs": 13.30,  "label": "1400 лайк • 7р. — 13.30 с."},
+    2000:  {"likes": 2000,  "days": 10,  "price_tjs": 19.00,  "label": "2000 лайк • 10р. — 19.00 с."},
+    3000:  {"likes": 3000,  "days": 15,  "price_tjs": 25.40,  "label": "3000 лайк • 15р. — 25.40 с."},
+    5000:  {"likes": 5000,  "days": 25,  "price_tjs": 29.47,  "label": "5000 лайк • 25р. — 29.47 с."},
+    6600:  {"likes": 6600,  "days": 33,  "price_tjs": 38.91,  "label": "6600 лайк • 33р. — 38.91 с."},
+    10000: {"likes": 10000, "days": 50,  "price_tjs": 58.95,  "label": "10000 лайк • 50р. — 58.95 с."},
+    13400: {"likes": 13400, "days": 67,  "price_tjs": 78.99,  "label": "13400 лайк • 67р. — 78.99 с."},
+    20000: {"likes": 20000, "days": 100, "price_tjs": 117.90, "label": "20000 лайк • 100р. — 117.90 с."},
+    24000: {"likes": 24000, "days": 120, "price_tjs": 141.47, "label": "24000 лайк • 120р. — 141.47 с."},
+    30000: {"likes": 30000, "days": 150, "price_tjs": 176.84, "label": "30000 лайк • 150р. — 176.84 с."},
+    40000: {"likes": 40000, "days": 200, "price_tjs": 235.79, "label": "40000 лайк • 200р. — 235.79 с."},
+}
+
+# Ҳамаи бастаҳои иҷозатдодашуда (инчунин 100 барои санҷиш ё як даъват)
+ALLOWED_PACKS: set[int] = set(PACK_CATALOG.keys()) | {100}
 
 # Fallback дар хотира (агар REDIS_URL танзим нашуда бошад ё дастнорас бошад)
 order_history: dict[str, list[float]] = {}
@@ -67,7 +81,7 @@ _redis_client = None
 
 class OrderRequest(BaseModel):
     uid: str
-    pack: int = 100
+    pack: int = 200
     initData: str
 
 
@@ -256,6 +270,15 @@ async def send_alert(text: str) -> None:
         print(f"Alert error: {exc}", file=sys.stderr)
 
 
+@app.get("/api/packs")
+async def get_packs():
+    """Рӯйхати пурраи бастаҳо ва нархҳо барои Mini App."""
+    return {
+        "ok": True,
+        "packs": list(PACK_CATALOG.values()),
+    }
+
+
 @app.get("/api/admin/stats")
 async def admin_stats(x_admin_key: str | None = Header(default=None)):
     verify_admin_key(x_admin_key)
@@ -331,7 +354,9 @@ async def create_order(req: OrderRequest):
 
         await check_cooldown(uid)
 
-        calls_needed = 2 if req.pack == 200 else 1
+        # Барои бастаи 200 (ё бастаҳои калонтар, ки дар як рӯз 200 лайк мегиранд) 2 даъвати пайдарпай
+        pack_info = PACK_CATALOG.get(req.pack)
+        calls_needed = 2 if req.pack >= 200 else 1
         current_timestamps = await get_recent_uid_timestamps(uid)
         remaining_quota = MAX_ORDERS_PER_UID - len(current_timestamps)
         if remaining_quota < calls_needed:
@@ -354,7 +379,7 @@ async def create_order(req: OrderRequest):
 
         for i in range(calls_needed):
             try:
-                api_data = await call_likes_api(uid, 100 if req.pack == 200 else req.pack)
+                api_data = await call_likes_api(uid, 100 if req.pack >= 200 else req.pack)
             except httpx.HTTPError as exc:
                 print(f"API HTTP error for UID {uid} (call {i + 1}): {exc}", file=sys.stderr)
                 if total_likes_given == 0:
@@ -402,12 +427,17 @@ async def create_order(req: OrderRequest):
             total_likes_given += likes_given
             used_count, daily_total = await record_order_and_stats(uid, likes_given)
 
+        price_tjs = pack_info["price_tjs"] if pack_info else None
+        days = pack_info["days"] if pack_info else 1
+        price_line = f"Нарх: {price_tjs:.2f} с. ({days} рӯз)\n" if price_tjs is not None else ""
+
         await send_alert(
             f"Фармоиши нав!\n"
             f"Корбар: @{username or user_id} ({user_id})\n"
             f"Ном: {player_name}\n"
             f"UID: {uid}\n"
             f"Баста: {req.pack}\n"
+            f"{price_line}"
             f"Лайк дода шуд: +{total_likes_given}\n"
             f"Дархости {used_count} аз {MAX_ORDERS_PER_UID} (24 соат)\n"
             f"Ҷамъи лайкҳои имрӯз: {daily_total}\n"
@@ -419,6 +449,9 @@ async def create_order(req: OrderRequest):
             "message": f"Фармоиш барои {player_name} ({total_likes_given} Likes) бомуваффақият анҷом шуд ({used_count}/{MAX_ORDERS_PER_UID}).",
             "player_name": player_name,
             "region": region,
+            "pack": req.pack,
+            "days": days,
+            "price_tjs": price_tjs,
             "likes_given": total_likes_given,
             "orders_used": used_count,
             "max_orders": MAX_ORDERS_PER_UID,
