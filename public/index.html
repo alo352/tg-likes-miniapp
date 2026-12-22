@@ -1,4 +1,62 @@
-<!DOCTYPE html>
+from __future__ import annotations
+
+import hashlib
+import os
+import secrets
+import time
+from typing import Any, Dict, Optional
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+app = FastAPI(title="FF LIKE SHOP Pro Dashboard")
+
+# In-memory demo stores (replace with Redis/PostgreSQL in production)
+USERS: Dict[str, Dict[str, Any]] = {}
+TOKENS: Dict[str, str] = {}
+TOPUP_ORDERS: Dict[str, Dict[str, Any]] = {}
+
+BOT_USERNAME = os.getenv("BOT_USERNAME", "parnetka")
+DC_CARD = os.getenv("DC_CARD", "9762000208700509")
+VISA_CARD = os.getenv("VISA_CARD", "4444888816473593")
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+    initData: str = ""
+
+
+class TopupRequest(BaseModel):
+    token: str = ""
+    method: str = "dc"
+    amount_tjs: float = Field(ge=10)
+    code: str
+    tg_user_id: Optional[int] = None
+    tg_username: Optional[str] = None
+
+
+class OrderRequest(BaseModel):
+    uid: str
+    pack: int
+    initData: str = ""
+
+
+def _hash_password(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+
+def _get_email_from_auth(authorization: Optional[str], fallback_token: str = "") -> Optional[str]:
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization.split(" ", 1)[1].strip()
+    elif fallback_token:
+        token = fallback_token.strip()
+    return TOKENS.get(token)
+
+
+DASHBOARD_HTML = r"""<!DOCTYPE html>
 <html lang="tg">
 <head>
   <meta charset="UTF-8" />
@@ -8,8 +66,8 @@
   <style>
     :root {
       --bg: #070911;
-      --surface: rgba(16, 21, 36, 0.82);
-      --surface-2: rgba(25, 33, 56, 0.76);
+      --surface: rgba(16, 21, 36, 0.86);
+      --surface-2: rgba(25, 33, 56, 0.82);
       --text: #f5f7ff;
       --muted: #9aa6c7;
       --cyan: #00e5ff;
@@ -20,543 +78,178 @@
       --danger: #ff4d6d;
       --line: rgba(255, 255, 255, 0.12);
     }
-
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
     body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 16px 14px 36px;
+      margin: 0; min-height: 100vh; padding: 16px 14px 40px;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-      color: var(--text);
-      background: var(--bg);
-      overflow-x: hidden;
-      position: relative;
+      color: var(--text); background: var(--bg); overflow-x: hidden; position: relative;
     }
-
     .aurora {
-      position: fixed;
-      inset: -25%;
-      z-index: -2;
+      position: fixed; inset: -25%; z-index: -2;
       background:
         radial-gradient(circle at 18% 22%, rgba(0, 229, 255, 0.24), transparent 38%),
         radial-gradient(circle at 82% 18%, rgba(155, 92, 255, 0.28), transparent 42%),
         radial-gradient(circle at 70% 82%, rgba(255, 59, 154, 0.22), transparent 44%),
         radial-gradient(circle at 25% 80%, rgba(16, 185, 129, 0.16), transparent 40%);
-      filter: blur(26px);
-      animation: auroraDrift 14s ease-in-out infinite alternate;
+      filter: blur(26px); animation: auroraDrift 14s ease-in-out infinite alternate;
     }
-
     .grid-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: -1;
-      pointer-events: none;
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
       background-image:
         linear-gradient(to right, rgba(255,255,255,0.035) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(255,255,255,0.035) 1px, transparent 1px);
       background-size: 28px 28px;
       mask-image: radial-gradient(circle at 50% 25%, #000 35%, transparent 88%);
     }
-
     @keyframes auroraDrift {
-      0%   { transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg); }
-      50%  { transform: translate3d(3%, 2%, 0) scale(1.06) rotate(4deg); }
+      0% { transform: translate3d(-2%, -2%, 0) scale(1) rotate(0deg); }
+      50% { transform: translate3d(3%, 2%, 0) scale(1.06) rotate(4deg); }
       100% { transform: translate3d(-1%, 4%, 0) scale(1.03) rotate(-3deg); }
     }
-
-    .wrap { max-width: 520px; margin: 0 auto; }
-
-    .top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
+    .wrap { max-width: 540px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
     .brand { display: flex; align-items: center; gap: 10px; }
-
     .logo-orb {
-      width: 42px;
-      height: 42px;
-      border-radius: 14px;
-      display: grid;
-      place-items: center;
-      font-size: 20px;
+      width: 42px; height: 42px; border-radius: 14px; display: grid; place-items: center; font-size: 20px;
       background: linear-gradient(135deg, var(--cyan), var(--violet), var(--pink));
-      background-size: 220% 220%;
-      animation: gradShift 5s ease infinite;
-      box-shadow: 0 0 24px rgba(155, 92, 255, 0.45);
+      background-size: 220% 220%; animation: gradShift 5s ease infinite;
     }
-
     .title {
-      font-size: 18px;
-      font-weight: 800;
-      letter-spacing: 0.3px;
+      font-size: 18px; font-weight: 800;
       background: linear-gradient(90deg, #ffffff, #8be9fd, #e0aaff);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-
-    .sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
-
+    .sub { font-size: 11px; color: var(--muted); }
     .top-right { display: flex; align-items: center; gap: 8px; }
-
     .balance-chip {
-      font-size: 12px;
-      font-weight: 800;
-      padding: 7px 12px;
-      border-radius: 999px;
-      background: rgba(16, 185, 129, 0.16);
-      border: 1px solid rgba(16, 185, 129, 0.42);
-      color: #34d399;
-      white-space: nowrap;
-      cursor: pointer;
+      font-size: 12px; font-weight: 800; padding: 7px 12px; border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16); border: 1px solid rgba(16, 185, 129, 0.42);
+      color: #34d399; white-space: nowrap; cursor: pointer;
     }
-
     .btn-logout {
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 7px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--line);
-      background: var(--surface);
-      color: var(--muted);
-      cursor: pointer;
+      font-size: 11.5px; font-weight: 700; padding: 7px 10px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer;
     }
-
     .user-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 9px 13px;
-      border-radius: 14px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      font-size: 12px;
-      color: var(--muted);
-      margin-bottom: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 13px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+      font-size: 12px; color: var(--muted); margin-bottom: 12px;
     }
-
-    .user-bar strong { color: var(--text); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-    .tabs {
-      position: relative;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      padding: 5px;
-      border-radius: 16px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      backdrop-filter: blur(16px);
-      margin-bottom: 14px;
+    .user-bar strong { color: var(--text); }
+    .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 14px; }
+    .menu-btn {
+      display: flex; align-items: center; gap: 9px; padding: 12px 13px; border-radius: 15px;
+      border: 1px solid var(--line); background: var(--surface); color: var(--text);
+      font-size: 13.5px; font-weight: 800; cursor: pointer; text-align: left;
     }
-
-    .tab-indicator {
-      position: absolute;
-      top: 5px;
-      left: 5px;
-      width: calc(50% - 5px);
-      height: calc(100% - 10px);
-      border-radius: 12px;
-      background: linear-gradient(135deg, var(--cyan), var(--violet));
-      box-shadow: 0 6px 22px rgba(0, 229, 255, 0.28);
-      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 0;
-    }
-
-    .tabs.pay-active .tab-indicator {
-      transform: translateX(100%);
-      background: linear-gradient(135deg, var(--emerald), var(--cyan));
-      box-shadow: 0 6px 22px rgba(16, 185, 129, 0.32);
-    }
-
-    .tab {
-      position: relative;
-      z-index: 1;
-      padding: 10px;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-      transition: color 0.2s ease;
-    }
-
-    .tab.active { color: #070911; }
-
-    .card {
-      position: relative;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 16px;
-      margin-bottom: 14px;
-      backdrop-filter: blur(18px);
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.38);
-      overflow: hidden;
-    }
-
-    .card::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, rgba(0,229,255,0.6), rgba(255,59,154,0.6), transparent);
-    }
-
-    .card-heading { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
-    .card-sub { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.45; }
-
-    label {
-      display: block;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.4px;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 7px;
-    }
-
-    input, select {
-      width: 100%;
-      padding: 13px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--line);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 15px;
-      margin-bottom: 13px;
-      outline: none;
-      transition: border-color 0.2s, box-shadow 0.2s;
-    }
-
-    input:focus, select:focus {
+    .menu-btn.active {
       border-color: var(--cyan);
-      box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.18);
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(155, 92, 255, 0.18));
+      color: #ffffff;
     }
-
+    .card {
+      position: relative; background: var(--surface); border: 1px solid var(--line);
+      border-radius: 20px; padding: 16px; margin-bottom: 14px; backdrop-filter: blur(18px);
+    }
+    .card-heading { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
+    .card-sub { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; line-height: 1.48; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 7px; }
+    input, select {
+      width: 100%; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 15px; margin-bottom: 13px; outline: none;
+    }
     .btn {
-      position: relative;
-      width: 100%;
-      padding: 14px 16px;
-      border: 0;
-      border-radius: 15px;
-      font-size: 15px;
-      font-weight: 800;
-      letter-spacing: 0.25px;
-      color: #070911;
-      cursor: pointer;
-      overflow: hidden;
+      width: 100%; padding: 14px 16px; border: 0; border-radius: 15px; font-size: 15px; font-weight: 800;
+      color: #070911; cursor: pointer; text-decoration: none; display: block; text-align: center;
       background: linear-gradient(120deg, var(--cyan), var(--violet), var(--pink), var(--cyan));
-      background-size: 260% 260%;
-      animation: gradShift 6s ease infinite;
-      box-shadow: 0 10px 28px rgba(155, 92, 255, 0.35);
-      transition: transform 0.16s ease;
+      background-size: 260% 260%; animation: gradShift 6s ease infinite;
     }
-
-    .btn:active { transform: scale(0.97); }
-    .btn:disabled { opacity: 0.6; cursor: not-allowed; animation: none; }
-
-    .btn-pay {
-      background: linear-gradient(120deg, var(--emerald), var(--cyan), #38bdf8);
-      background-size: 220% 220%;
-      box-shadow: 0 10px 28px rgba(16, 185, 129, 0.35);
-      margin-top: 6px;
-    }
-
+    .btn-pay { background: linear-gradient(120deg, var(--emerald), var(--cyan), #38bdf8); margin-top: 6px; }
     .btn-ghost {
-      width: 100%;
-      padding: 12px 14px;
-      border-radius: 14px;
-      border: 1px solid var(--line);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 13.5px;
-      font-weight: 700;
-      cursor: pointer;
-      margin-top: 8px;
-      text-decoration: none;
-      display: block;
-      text-align: center;
+      width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 13.5px; font-weight: 700;
+      cursor: pointer; margin-top: 8px; text-decoration: none; display: block; text-align: center;
     }
-
     .btn-copy {
-      padding: 6px 11px;
-      border-radius: 10px;
-      border: 1px solid rgba(0, 229, 255, 0.35);
-      background: rgba(0, 229, 255, 0.14);
-      color: var(--cyan);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
+      padding: 6px 11px; border-radius: 10px; border: 1px solid rgba(0, 229, 255, 0.35);
+      background: rgba(0, 229, 255, 0.14); color: var(--cyan); font-size: 12px; font-weight: 700; cursor: pointer;
     }
-
     @keyframes gradShift {
-      0%   { background-position: 0% 50%; }
-      50%  { background-position: 100% 50%; }
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
       100% { background-position: 0% 50%; }
     }
-
-    .method-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 13px;
-    }
-
+    .method-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 13px; }
     .method-btn {
-      padding: 12px;
-      border-radius: 14px;
-      border: 1px solid var(--line);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 14px;
-      font-weight: 800;
-      cursor: pointer;
-      text-align: left;
-      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      padding: 12px; border-radius: 14px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 14px; font-weight: 800; cursor: pointer; text-align: left;
     }
-
-    .method-btn.active {
-      border-color: var(--emerald);
-      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
-      background: rgba(16, 185, 129, 0.15);
-    }
-
-    .method-sub {
-      display: block;
-      font-size: 11px;
-      color: var(--muted);
-      font-weight: 500;
-      margin-top: 3px;
-    }
-
-    .quick-amounts {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
+    .method-btn.active { border-color: var(--emerald); background: rgba(16, 185, 129, 0.15); }
+    .method-sub { display: block; font-size: 11px; color: var(--muted); font-weight: 500; margin-top: 3px; }
+    .quick-amounts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
     .amt-btn {
-      padding: 9px 6px;
-      border-radius: 12px;
-      border: 1px solid var(--line);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
+      padding: 9px 6px; border-radius: 12px; border: 1px solid var(--line);
+      background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 700; cursor: pointer;
     }
-
-    .amt-btn.active {
-      border-color: var(--cyan);
-      background: rgba(0, 229, 255, 0.15);
-      color: var(--cyan);
-    }
-
+    .amt-btn.active { border-color: var(--cyan); background: rgba(0, 229, 255, 0.15); color: var(--cyan); }
     .pay-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      margin-bottom: 10px;
-      font-size: 14px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line);
+      margin-bottom: 10px; font-size: 13.5px;
     }
-
     .pay-row strong { word-break: break-all; text-align: right; color: var(--cyan); }
-
-    .result-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 12px;
-    }
-
-    .result-title { font-weight: 800; font-size: 15px; }
-
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-size: 12px;
-      font-weight: 700;
-      padding: 5px 11px;
-      border-radius: 999px;
-      background: rgba(255, 176, 32, 0.14);
-      color: var(--amber);
-      border: 1px solid rgba(255, 176, 32, 0.35);
-    }
-
-    .pill .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: currentColor;
-      animation: pulseDot 1.4s infinite;
-    }
-
-    .pill.ok  { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
-    .pill.err { background: rgba(255,77,109,0.16); color: #ff758f; border-color: rgba(255,77,109,0.4); }
-
-    @keyframes pulseDot {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50%      { transform: scale(1.5); opacity: 0.45; }
-    }
-
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .metric {
-      background: var(--surface-2);
-      border: 1px solid var(--line);
-      border-radius: 15px;
-      padding: 12px;
-    }
-
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .metric { background: var(--surface-2); border: 1px solid var(--line); border-radius: 15px; padding: 12px; }
     .metric .k { font-size: 11px; color: var(--muted); }
-    .metric .v { font-size: 17px; font-weight: 800; margin-top: 4px; word-break: break-word; }
-
+    .metric .v { font-size: 16px; font-weight: 800; margin-top: 4px; }
     .msg {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.45;
+      margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+      background: rgba(255, 255, 255, 0.04); font-size: 13px; color: var(--muted); line-height: 1.5;
     }
-
+    .rule-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
     .amoled-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 999;
-      background: #000000;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
-      animation: fadeIn 0.25s ease;
+      position: fixed; inset: 0; z-index: 999; background: #000;
+      display: flex; align-items: center; justify-content: center; padding: 20px;
     }
-
-    @keyframes fadeIn {
-      from { opacity: 0; }
-      to   { opacity: 1; }
-    }
-
     .amoled-box {
-      width: 100%;
-      max-width: 420px;
-      text-align: center;
-      padding: 28px 20px;
-      border-radius: 26px;
-      background: #07090f;
-      border: 1px solid rgba(0, 229, 255, 0.28);
-      box-shadow: 0 0 60px rgba(0, 229, 255, 0.14);
+      width: 100%; max-width: 420px; text-align: center; padding: 28px 20px; border-radius: 26px;
+      background: #07090f; border: 1px solid rgba(0, 229, 255, 0.28);
     }
-
-    .amoled-ring {
-      position: relative;
-      width: 96px;
-      height: 96px;
-      margin: 0 auto 18px;
-      border-radius: 50%;
-      background: conic-gradient(from 0deg, var(--cyan), var(--emerald), transparent 72%);
-      animation: spinRing 1.8s linear infinite;
-      display: grid;
-      place-items: center;
-    }
-
-    .amoled-ring::before {
-      content: "";
-      position: absolute;
-      inset: 6px;
-      border-radius: 50%;
-      background: #000000;
-    }
-
-    .amoled-icon {
-      position: relative;
-      z-index: 1;
-      font-size: 32px;
-      animation: pulseIcon 1.5s ease-in-out infinite;
-    }
-
-    @keyframes spinRing {
-      to { transform: rotate(360deg); }
-    }
-
-    @keyframes pulseIcon {
-      0%, 100% { transform: scale(0.95); opacity: 0.85; }
-      50%      { transform: scale(1.12); opacity: 1; }
-    }
-
-    .amoled-title { font-size: 19px; font-weight: 800; color: #ffffff; margin-bottom: 8px; }
-    .amoled-desc { font-size: 13.5px; color: #a7b4d4; line-height: 1.55; margin-bottom: 14px; }
-
     .amoled-meta {
-      text-align: left;
-      padding: 12px 14px;
-      border-radius: 15px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      font-size: 13px;
-      margin-bottom: 16px;
+      text-align: left; padding: 12px 14px; border-radius: 15px;
+      background: rgba(255, 255, 255, 0.04); font-size: 13px; margin: 14px 0 16px;
     }
-
     .amoled-meta div { display: flex; justify-content: space-between; margin-bottom: 6px; }
-    .amoled-meta div:last-child { margin-bottom: 0; }
     .amoled-meta span { color: var(--muted); }
     .amoled-meta strong { color: var(--cyan); }
-
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div class="aurora"></div>
   <div class="grid-overlay"></div>
-
   <div class="wrap">
     <div class="top">
       <div class="brand">
         <div class="logo-orb">⚡</div>
-        <div>
-          <div class="title">FF LIKE SHOP</div>
-          <div class="sub">Instant Boost Engine</div>
-        </div>
+        <div><div class="title">FF LIKE SHOP</div><div class="sub">Pro Dashboard</div></div>
       </div>
       <div class="top-right hidden" id="authTopActions">
-        <div class="balance-chip" id="balanceChip" onclick="refreshBalance()" title="Навсозии баланс">Баланс: 0.00 с.</div>
+        <div class="balance-chip" id="balanceChip" onclick="refreshBalance()">Баланс: 0.00 с.</div>
         <button type="button" class="btn-logout" onclick="logoutAccount()">Баромад</button>
       </div>
     </div>
 
-    <div id="authScreen" class="panel">
+    <div id="authScreen">
       <div class="card">
         <h2 class="card-heading">Воридшавӣ ба ҳисоб</h2>
-        <p class="card-sub">Барои кушодани дашборд ва дидани баланс Email ва пароли худро ворид кунед.</p>
-
+        <p class="card-sub">Email ва пароли худро ворид кунед.</p>
         <label for="authEmail">Email</label>
-        <input id="authEmail" type="email" autocomplete="email" placeholder="example@mail.com" />
-
+        <input id="authEmail" type="email" placeholder="example@mail.com" />
         <label for="authPassword">Парол</label>
-        <input id="authPassword" type="password" autocomplete="current-password" placeholder="••••••••" />
-
+        <input id="authPassword" type="password" placeholder="••••••••" />
         <button type="button" class="btn" id="loginBtn" onclick="loginAccount()">Ворид шудан</button>
-        <div class="msg" id="authMsg">Ҳисоби шумо дар сервер ва ин дастгоҳ нигоҳ дошта мешавад.</div>
+        <div class="msg" id="authMsg">Ҳисоби шумо дар сервер нигоҳ дошта мешавад.</div>
       </div>
     </div>
 
@@ -566,94 +259,110 @@
         <span id="tgIdLabel">ID: —</span>
       </div>
 
-      <div class="tabs" id="tabsBar">
-        <div class="tab-indicator"></div>
-        <button class="tab active" id="tabLikes" onclick="switchTab('likes')">Лайкҳо</button>
-        <button class="tab" id="tabPay" onclick="switchTab('pay')">Пардохт</button>
+      <div class="menu-grid" id="menuGrid">
+        <button type="button" class="menu-btn active" data-sec="send_like" onclick="openSection('send_like')">🔥 Задани лайк</button>
+        <button type="button" class="menu-btn" data-sec="vip_like" onclick="openSection('vip_like')">👑 VIP LIKE</button>
+        <button type="button" class="menu-btn" data-sec="topup" onclick="openSection('topup')">💰 Пур кардан</button>
+        <button type="button" class="menu-btn" data-sec="balance" onclick="openSection('balance')">💳 Баланси ман</button>
+        <button type="button" class="menu-btn" data-sec="profile" onclick="openSection('profile')">👤 Профили ман</button>
+        <button type="button" class="menu-btn" data-sec="diamonds" onclick="openSection('diamonds')">💎 Алмаз</button>
+        <button type="button" class="menu-btn" data-sec="rules" onclick="openSection('rules')">📜 Қонунҳо</button>
+        <button type="button" class="menu-btn" data-sec="support" onclick="openSection('support')">🎧 Support</button>
       </div>
 
-      <div id="panelLikes" class="panel">
+      <div id="sec_send_like" class="section">
         <div class="card">
+          <h3 class="card-heading">🔥 Задани лайк</h3>
           <label for="uidInput">Player UID</label>
           <input id="uidInput" type="text" inputmode="numeric" placeholder="Масалан: 2857329577" />
-
           <label for="packSelect">Баста</label>
           <select id="packSelect">
-            <option value="200">200 лайк • 1р. — 2.00 с.</option>
-            <option value="400">400 лайк • 2р. — 3.80 с.</option>
-            <option value="600">600 лайк • 3р. — 5.70 с.</option>
-            <option value="800">800 лайк • 4р. — 7.60 с.</option>
-            <option value="1000">1000 лайк • 5р. — 9.50 с.</option>
-            <option value="1400">1400 лайк • 7р. — 13.30 с.</option>
-            <option value="2000">2000 лайк • 10р. — 19.00 с.</option>
-            <option value="3000">3000 лайк • 15р. — 25.40 с.</option>
-            <option value="5000">5000 лайк • 25р. — 29.47 с.</option>
-            <option value="6600">6600 лайк • 33р. — 38.91 с.</option>
-            <option value="10000">10000 лайк • 50р. — 58.95 с.</option>
-            <option value="13400">13400 лайк • 67р. — 78.99 с.</option>
-            <option value="20000">20000 лайк • 100р. — 117.90 с.</option>
-            <option value="24000">24000 лайк • 120р. — 141.47 с.</option>
-            <option value="30000">30000 лайк • 150р. — 176.84 с.</option>
-            <option value="40000">40000 лайк • 200р. — 235.79 с.</option>
+            <option value="200">200 лайк — 2.00 с.</option>
+            <option value="600">600 лайк — 5.70 с.</option>
+            <option value="1000">1000 лайк — 9.50 с.</option>
+            <option value="5000">5000 лайк — 29.47 с.</option>
           </select>
-
-          <button class="btn" id="sendBtn" onclick="submitOrder()">Фиристодани дархост</button>
-        </div>
-
-        <div class="card">
-          <div class="result-head">
-            <div class="result-title">Результат</div>
-            <div class="pill" id="resStatus"><span class="dot"></span><span id="resStatusText">Интизор</span></div>
-          </div>
-
-          <div class="grid" id="metricsGrid">
-            <div class="metric" id="mName"><div class="k">Номи аккаунт</div><div class="v" id="resName">—</div></div>
-            <div class="metric" id="mAdded"><div class="k">Илова шуд</div><div class="v" id="resAdded">0</div></div>
-            <div class="metric" id="mBefore"><div class="k">Лайкҳои пеш</div><div class="v" id="resBefore">—</div></div>
-            <div class="metric" id="mAfter"><div class="k">Лайкҳои баъд</div><div class="v" id="resAfter">—</div></div>
-          </div>
-
-          <div class="msg" id="resMsg">UID-ро ворид кунед ва дархост фиристед.</div>
+          <button type="button" class="btn" id="sendBtn" onclick="submitOrder()">Фиристодани дархост</button>
+          <div class="msg" id="resMsg">UID-ро ворид кунед.</div>
         </div>
       </div>
 
-      <div id="panelPay" class="panel hidden">
+      <div id="sec_vip_like" class="section hidden">
         <div class="card">
-          <label>Усули пардохт</label>
-          <div class="method-grid" id="methodGrid">
-            <button type="button" class="method-btn active" data-method="dc" onclick="selectMethod(this)">
-              DC Sity
-              <span class="method-sub">Ҳамёни маҳаллӣ (TJS)</span>
-            </button>
-            <button type="button" class="method-btn" data-method="visa" onclick="selectMethod(this)">
-              Visa
-              <span class="method-sub">Интиқоли кортӣ (TJS)</span>
-            </button>
-          </div>
+          <h3 class="card-heading">👑 VIP LIKE</h3>
+          <p class="card-sub">VIP 600–1200 лайк/рӯз ва Авто-лайк.</p>
+          <a class="btn" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Кушодани VIP дар бот</a>
+        </div>
+      </div>
 
+      <div id="sec_topup" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💰 Пур кардани баланс ва лимит</h3>
+          <p class="card-sub">Ҳадди ақал: 10.00 с. Чекро бо рақами <strong>Ордер</strong> дар шарҳ ба чати бот фиристед.</p>
+          <div class="method-grid" id="methodGrid">
+            <button type="button" class="method-btn active" data-method="dc" onclick="selectMethod(this)">DC Sity<span class="method-sub">TJS</span></button>
+            <button type="button" class="method-btn" data-method="visa" onclick="selectMethod(this)">Visa<span class="method-sub">TJS</span></button>
+          </div>
           <div class="pay-row">
-            <span>Реквизит / Корт</span>
-            <strong id="payCardNumber">992900000000</strong>
+            <span>Корт</span>
+            <strong id="payCardNumber">__DC_CARD__</strong>
             <button type="button" class="btn-copy" onclick="copyText('payCardNumber')">Нусха</button>
           </div>
-
-          <label for="topupInput">Маблағи пуркунии баланс (с.)</label>
           <div class="quick-amounts">
-            <button type="button" class="amt-btn active" onclick="setAmount(20, this)">20 с.</button>
+            <button type="button" class="amt-btn active" onclick="setAmount(10, this)">10 с.</button>
+            <button type="button" class="amt-btn" onclick="setAmount(20, this)">20 с.</button>
             <button type="button" class="amt-btn" onclick="setAmount(50, this)">50 с.</button>
             <button type="button" class="amt-btn" onclick="setAmount(100, this)">100 с.</button>
-            <button type="button" class="amt-btn" onclick="setAmount(200, this)">200 с.</button>
           </div>
-          <input id="topupInput" type="number" min="1" step="0.1" value="20" placeholder="Масалан: 20.00" />
-
+          <input id="topupInput" type="number" min="10" step="0.5" value="10" oninput="refreshOrderCode()" />
           <div class="pay-row">
-            <span>Кодекси фармоиш</span>
-            <strong id="payCode">—</strong>
-            <button type="button" class="btn-copy" onclick="copyText('payCode')">Нусха</button>
+            <span>Ордер</span>
+            <strong id="payOrderCode">ORD-1035-WEB</strong>
+            <button type="button" class="btn-copy" onclick="copyText('payOrderCode')">Нусха</button>
           </div>
+          <button type="button" class="btn btn-pay" onclick="confirmTopup()">✓ Пардохт кардам</button>
+          <div class="msg" id="payHint">Ҳангоми пардохт Ордер-ро дар шарҳ нависед.</div>
+        </div>
+      </div>
 
-          <button class="btn btn-pay" id="confirmTopupBtn" onclick="confirmTopup()">Тасдиқи пардохт</button>
-          <div class="msg" id="payHint">Маблағро ба реквизити интихобшуда гузаронед, сипас «Тасдиқи пардохт»-ро пахш кунед.</div>
+      <div id="sec_balance" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💳 Баланси ман</h3>
+          <div class="grid"><div class="metric"><div class="k">Баланс</div><div class="v" id="balViewAmount">0.00 с.</div></div></div>
+          <button type="button" class="btn btn-pay" style="margin-top:12px;" onclick="refreshBalance()">Навсозӣ</button>
+        </div>
+      </div>
+
+      <div id="sec_profile" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">👤 Профили ман</h3>
+          <div class="pay-row"><span>Email</span><strong id="profEmail">—</strong></div>
+          <div class="pay-row"><span>Баланс</span><strong id="profBalance">0.00 с.</strong></div>
+        </div>
+      </div>
+
+      <div id="sec_diamonds" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">💎 Алмаз</h3>
+          <p class="card-sub">Фармоиши алмаз тавассути бот.</p>
+          <a class="btn" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Кушодани Алмаз дар бот</a>
+        </div>
+      </div>
+
+      <div id="sec_rules" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">📜 Қонунҳо</h3>
+          <ol class="rule-list">
+            <li>UID-ро бодиққат санҷед.</li>
+            <li>Чекро бо Ордер ба чати бот фиристед.</li>
+          </ol>
+        </div>
+      </div>
+
+      <div id="sec_support" class="section hidden">
+        <div class="card">
+          <h3 class="card-heading">🎧 Support</h3>
+          <a class="btn btn-pay" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Навиштан ба Support</a>
         </div>
       </div>
     </div>
@@ -661,330 +370,204 @@
 
   <div id="amoledPending" class="amoled-overlay hidden">
     <div class="amoled-box">
-      <div class="amoled-ring">
-        <div class="amoled-icon">⏳</div>
-      </div>
-      <div class="amoled-title">Пардохт дар ҳоли интизорист</div>
-      <div class="amoled-desc">
-        Чек / скриншоти пардохтро дар чати <strong>бот</strong> равон кунед (на дар канал). Пас аз санҷиш админ <strong>Тасдиқ кардан</strong> ё <strong>Рад кардан</strong>-ро мезанад.
-      </div>
+      <div style="font-size:34px;">⏳</div>
+      <h3 style="margin:10px 0 6px;">Дархост сабт шуд!</h3>
       <div class="amoled-meta">
+        <div><span>Ордер:</span><strong id="pendingOrder">—</strong></div>
         <div><span>Усул:</span><strong id="pendingMethod">DC Sity</strong></div>
-        <div><span>Реквизит:</span><strong id="pendingCard">—</strong></div>
-        <div><span>Маблағ:</span><strong id="pendingAmount">20.00 с.</strong></div>
-        <div><span>Код:</span><strong id="pendingCode">—</strong></div>
+        <div><span>Корт:</span><strong id="pendingCard">—</strong></div>
+        <div><span>Маблағ:</span><strong id="pendingAmount">10.00 с.</strong></div>
       </div>
-      <a class="btn btn-pay" id="openBotLink" href="https://t.me/parnetka" target="_blank" rel="noopener">Кушодани чат бо бот ва фиристодани чек</a>
-      <button type="button" class="btn-ghost" onclick="closeAmoled()">Бозгашт ба дашборд</button>
+      <a class="btn btn-pay" id="openBotLink" href="https://t.me/__BOT_USERNAME__" target="_blank" rel="noopener">Фиристодани чек дар бот</a>
+      <button type="button" class="btn-ghost" onclick="closeAmoled()">Бозгашт</button>
     </div>
   </div>
 
   <script>
-    // Рақамҳои воқеии DC Sity ва Visa-и худро ин ҷо гузоред
     const PAYMENT_METHODS = {
-      dc:   { label: "DC Sity", card: "992900000000" },
-      visa: { label: "Visa",    card: "4200 0000 0000 0000" }
+      dc:   { label: "DC Sity", card: "__DC_CARD__" },
+      visa: { label: "Visa",    card: "__VISA_CARD__" }
     };
-    const BOT_USERNAME = "parnetka"; // Юзернейми боти худро (бе @) гузоред
-
-    const AUTH_KEY = "ff_shop_auth_v2";
+    const BOT_USERNAME = "__BOT_USERNAME__";
+    const AUTH_KEY = "ff_shop_auth_py_v1";
     let currentMethod = "dc";
-    let pendingOrder = null;
-
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
-      if (u && u.id) {
-        document.getElementById("tgIdLabel").textContent =
-          (u.username ? "@" + u.username + " · " : "") + "ID: " + u.id;
-      }
-    }
-
-    function haptic(type, style = "medium") {
-      try {
-        if (!tg || !tg.HapticFeedback) return;
-        if (type === "impact") tg.HapticFeedback.impactOccurred(style);
-        if (type === "notify") tg.HapticFeedback.notificationOccurred(style);
-      } catch (_) {}
-    }
+    const tgUser = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
 
     function loadSession() {
-      try {
-        const raw = localStorage.getItem(AUTH_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (_) {
-        return null;
-      }
+      try { return JSON.parse(localStorage.getItem(AUTH_KEY) || "null"); } catch (_) { return null; }
     }
-
-    function saveSession(session) {
-      try {
-        localStorage.setItem(AUTH_KEY, JSON.stringify(session));
-      } catch (_) {}
+    function saveSession(s) {
+      try { localStorage.setItem(AUTH_KEY, JSON.stringify(s)); } catch (_) {}
     }
-
     function renderAuthState() {
-      const session = loadSession();
-      const loggedIn = Boolean(session && session.email);
+      const s = loadSession();
+      const loggedIn = Boolean(s && s.email);
       document.getElementById("authScreen").classList.toggle("hidden", loggedIn);
       document.getElementById("dashboardScreen").classList.toggle("hidden", !loggedIn);
       document.getElementById("authTopActions").classList.toggle("hidden", !loggedIn);
-
       if (loggedIn) {
-        document.getElementById("activeEmail").textContent = session.email;
-        const bal = Number(session.balance || 0).toFixed(2);
-        document.getElementById("balanceChip").textContent = "Баланс: " + bal + " с.";
+        const bal = Number(s.balance || 0).toFixed(2) + " с.";
+        document.getElementById("activeEmail").textContent = s.email;
+        document.getElementById("balanceChip").textContent = "Баланс: " + bal;
+        document.getElementById("balViewAmount").textContent = bal;
+        document.getElementById("profEmail").textContent = s.email;
+        document.getElementById("profBalance").textContent = bal;
       }
     }
-
-    async function refreshBalance() {
-      const session = loadSession();
-      if (!session || !session.token) return;
-      try {
-        const res = await fetch("/api/balance", {
-          headers: { Authorization: "Bearer " + session.token }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (data && data.ok) {
-          session.balance = Number(data.balance || 0);
-          saveSession(session);
-          renderAuthState();
-          haptic("impact", "light");
-        }
-      } catch (_) {}
+    function openSection(secId) {
+      document.querySelectorAll("#menuGrid .menu-btn").forEach(b => b.classList.toggle("active", b.dataset.sec === secId));
+      document.querySelectorAll("#dashboardScreen .section").forEach(s => s.classList.toggle("hidden", s.id !== "sec_" + secId));
+      if (secId === "topup") refreshOrderCode();
+      if (secId === "balance" || secId === "profile") refreshBalance();
     }
-
     async function loginAccount() {
       const email = document.getElementById("authEmail").value.trim().toLowerCase();
       const password = document.getElementById("authPassword").value.trim();
-
-      if (!email || !email.includes("@")) {
-        haptic("notify", "error");
-        document.getElementById("authMsg").textContent = "Лутфан Email-и дуруст ворид кунед.";
+      const res = await fetch("/api/auth/login", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, initData: tg ? tg.initData : "" })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        document.getElementById("authMsg").textContent = data.detail || "Хатои воридшавӣ.";
         return;
       }
-      if (password.length < 4) {
-        haptic("notify", "error");
-        document.getElementById("authMsg").textContent = "Парол бояд ҳадди ақал 4 аломат бошад.";
-        return;
-      }
-
-      const btn = document.getElementById("loginBtn");
-      btn.disabled = true;
-      document.getElementById("authMsg").textContent = "Воридшавӣ ба сервер...";
-
-      try {
-        const res = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email,
-            password,
-            initData: tg ? tg.initData : ""
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) {
-          haptic("notify", "error");
-          document.getElementById("authMsg").textContent = data.detail || "Хатои воридшавӣ.";
-          return;
-        }
-
-        saveSession({
-          email: data.email || email,
-          token: data.token || "",
-          balance: Number(data.balance || 0)
-        });
-        haptic("notify", "success");
-        renderAuthState();
-      } catch (_) {
-        const existing = loadSession();
-        const balance = existing && existing.email === email ? Number(existing.balance || 0) : 0;
-        saveSession({ email, token: existing ? existing.token || "" : "", balance });
-        haptic("notify", "warning");
-        renderAuthState();
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    function logoutAccount() {
-      try { localStorage.removeItem(AUTH_KEY); } catch (_) {}
-      haptic("impact", "light");
+      saveSession({ email: data.email, token: data.token, balance: data.balance });
       renderAuthState();
     }
-
-    function switchTab(tab) {
-      haptic("impact", "light");
-      const isLikes = tab === "likes";
-      document.getElementById("tabsBar").classList.toggle("pay-active", !isLikes);
-      document.getElementById("panelLikes").classList.toggle("hidden", !isLikes);
-      document.getElementById("panelPay").classList.toggle("hidden", isLikes);
-      document.getElementById("tabLikes").classList.toggle("active", isLikes);
-      document.getElementById("tabPay").classList.toggle("active", !isLikes);
-      if (isLikes) refreshBalance();
+    function logoutAccount() {
+      try { localStorage.removeItem(AUTH_KEY); } catch (_) {}
+      renderAuthState();
     }
-
+    async function refreshBalance() {
+      const s = loadSession();
+      if (!s || !s.token) return;
+      const res = await fetch("/api/balance", { headers: { Authorization: "Bearer " + s.token } });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.ok) { s.balance = data.balance; saveSession(s); renderAuthState(); }
+    }
     function selectMethod(btn) {
-      haptic("impact", "light");
-      document.querySelectorAll("#methodGrid .method-btn").forEach((el) => el.classList.remove("active"));
+      document.querySelectorAll("#methodGrid .method-btn").forEach(b => b.classList.remove("active"));
       btn.classList.add("active");
       currentMethod = btn.dataset.method;
-      const cfg = PAYMENT_METHODS[currentMethod] || PAYMENT_METHODS.dc;
-      document.getElementById("payCardNumber").textContent = cfg.card;
+      document.getElementById("payCardNumber").textContent = PAYMENT_METHODS[currentMethod].card;
+      refreshOrderCode();
     }
-
-    function setAmount(val, btn) {
-      haptic("impact", "light");
-      document.querySelectorAll(".amt-btn").forEach((el) => el.classList.remove("active"));
+    function setAmount(v, btn) {
+      document.querySelectorAll(".amt-btn").forEach(b => b.classList.remove("active"));
       if (btn) btn.classList.add("active");
-      document.getElementById("topupInput").value = val;
+      document.getElementById("topupInput").value = v;
+      refreshOrderCode();
     }
-
-    async function copyText(elId) {
-      const val = document.getElementById(elId).textContent.trim();
-      if (!val || val === "—") return;
-      try {
-        await navigator.clipboard.writeText(val);
-        haptic("notify", "success");
-      } catch (_) {}
+    function refreshOrderCode() {
+      const amt = Math.max(0, Math.round(parseFloat(document.getElementById("topupInput").value) || 0));
+      const tgPart = tgUser && tgUser.id ? String(tgUser.id) : "WEB";
+      const code = "ORD-" + (amt * 100 + 35) + "-" + tgPart;
+      document.getElementById("payOrderCode").textContent = code;
+      return code;
     }
-
+    async function copyText(id) {
+      try { await navigator.clipboard.writeText(document.getElementById(id).textContent.trim()); } catch (_) {}
+    }
     async function confirmTopup() {
-      const session = loadSession();
-      const email = session ? session.email : "";
+      const s = loadSession();
       const amount = parseFloat(document.getElementById("topupInput").value);
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        haptic("notify", "error");
-        document.getElementById("payHint").textContent = "Аввал маблағи пуркуниро (масалан 20 с.) интихоб кунед.";
-        return;
-      }
-
-      const cfg = PAYMENT_METHODS[currentMethod] || PAYMENT_METHODS.dc;
-      const code = "TOP-" + currentMethod.toUpperCase() + "-" + Math.round(amount) + "-" + Date.now().toString().slice(-4);
-      document.getElementById("payCode").textContent = code;
-
-      const u = tg && tg.initDataUnsafe ? tg.initDataUnsafe.user : null;
-      pendingOrder = {
-        action: "topup_receipt_request",
-        email,
-        method: currentMethod,
-        method_label: cfg.label,
-        card: cfg.card,
-        amount_tjs: Number(amount.toFixed(2)),
-        code
-      };
-
-      if (session && session.token) {
-        try {
-          await fetch("/api/topup/request", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              token: session.token,
-              method: currentMethod,
-              amount_tjs: pendingOrder.amount_tjs,
-              code,
-              tg_user_id: u && u.id ? u.id : null,
-              tg_username: u && u.username ? u.username : null
-            })
-          });
-        } catch (_) {}
-      }
-
+      if (!Number.isFinite(amount) || amount < 10) return;
+      const cfg = PAYMENT_METHODS[currentMethod];
+      const code = refreshOrderCode();
+      await fetch("/api/topup/request", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: s ? s.token : "", method: currentMethod, amount_tjs: amount, code,
+          tg_user_id: tgUser ? tgUser.id : null, tg_username: tgUser ? tgUser.username : null
+        })
+      }).catch(() => {});
+      document.getElementById("pendingOrder").textContent = code;
       document.getElementById("pendingMethod").textContent = cfg.label;
       document.getElementById("pendingCard").textContent = cfg.card;
-      document.getElementById("pendingAmount").textContent = pendingOrder.amount_tjs.toFixed(2) + " с.";
-      document.getElementById("pendingCode").textContent = code;
-      const botLink = document.getElementById("openBotLink");
-      botLink.href = "https://t.me/" + BOT_USERNAME + "?start=topup_" + encodeURIComponent(code);
+      document.getElementById("pendingAmount").textContent = amount.toFixed(2) + " с.";
+      document.getElementById("openBotLink").href = "https://t.me/" + BOT_USERNAME + "?start=topup_" + encodeURIComponent(code);
       document.getElementById("amoledPending").classList.remove("hidden");
-      haptic("notify", "warning");
     }
-
-    function closeAmoled() {
-      document.getElementById("amoledPending").classList.add("hidden");
-      switchTab("pay");
-    }
-
-    function setResult({ state, mode = "warn", name, before, after, added, msg }) {
-      const pill = document.getElementById("resStatus");
-      pill.className = "pill" + (mode === "ok" ? " ok" : mode === "err" ? " err" : "");
-      document.getElementById("resStatusText").textContent = state;
-      document.getElementById("resName").textContent = name ?? "—";
-      document.getElementById("resBefore").textContent = before ?? "—";
-      document.getElementById("resAfter").textContent = after ?? "—";
-      document.getElementById("resAdded").textContent = added ?? "0";
-      document.getElementById("resMsg").textContent = msg ?? "";
-    }
-
+    function closeAmoled() { document.getElementById("amoledPending").classList.add("hidden"); }
     async function submitOrder() {
       const uid = document.getElementById("uidInput").value.trim();
       const pack = Number(document.getElementById("packSelect").value);
-      const initData = tg ? tg.initData : "";
-
-      if (!/^\d{5,15}$/.test(uid)) {
-        haptic("notify", "error");
-        setResult({ state: "Хато", mode: "err", msg: "Player UID бояд аз 5 то 15 рақам бошад." });
-        return;
-      }
-
-      const btn = document.getElementById("sendBtn");
-      btn.disabled = true;
-      haptic("impact", "medium");
-      setResult({ state: "Дар раванд...", mode: "warn", name: "Loading", msg: "Дархост ба сервер фиристода шуда истодааст..." });
-
-      try {
-        const res = await fetch("/api/order", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ uid, pack, initData })
-        });
-        const data = await res.json();
-
-        const playerName = data.player_name || data.nickname || data.account_name || ("UID " + uid);
-        const beforeVal = data.likes_before ?? "—";
-        const afterVal = data.likes_after ?? "—";
-        const addedVal = data.likes_given ?? 0;
-
-        if (res.ok && data.ok) {
-          haptic("notify", "success");
-          setResult({
-            state: "Муваффақ",
-            mode: "ok",
-            name: playerName + (data.region ? " (" + data.region + ")" : ""),
-            before: beforeVal,
-            after: afterVal,
-            added: "+" + addedVal,
-            msg: data.message || "Лайкҳо бомуваффақият фиристода шуданд."
-          });
-          refreshBalance();
-        } else {
-          haptic("notify", "warning");
-          setResult({
-            state: res.status === 429 ? "Лимит (429)" : "Рад шуд",
-            mode: res.status === 429 ? "warn" : "err",
-            name: playerName,
-            before: beforeVal,
-            after: afterVal,
-            added: addedVal,
-            msg: data.detail || data.message || "Фармоиш анҷом нашуд."
-          });
-        }
-      } catch (e) {
-        haptic("notify", "error");
-        setResult({ state: "Хатои шабака", mode: "err", msg: "Пайвастшавӣ бо сервер қатъ шуд." });
-      } finally {
-        btn.disabled = false;
-      }
+      const res = await fetch("/api/order", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uid, pack, initData: tg ? tg.initData : "" })
+      });
+      const data = await res.json();
+      document.getElementById("resMsg").textContent = data.message || data.detail || "Анҷом шуд.";
     }
-
+    refreshOrderCode();
     renderAuthState();
     refreshBalance();
   </script>
 </body>
 </html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard() -> HTMLResponse:
+    html = (
+        DASHBOARD_HTML.replace("__BOT_USERNAME__", BOT_USERNAME)
+        .replace("__DC_CARD__", DC_CARD)
+        .replace("__VISA_CARD__", VISA_CARD)
+    )
+    return HTMLResponse(content=html)
+
+
+@app.post("/api/auth/login")
+def login(req: LoginRequest) -> Dict[str, Any]:
+    email = req.email.strip().lower()
+    if "@" not in email or len(req.password.strip()) < 4:
+        raise HTTPException(status_code=400, detail="Email ё парол нодуруст аст.")
+    pw_hash = _hash_password(req.password.strip())
+    user = USERS.get(email)
+    if user is None:
+        user = {"email": email, "password_hash": pw_hash, "balance": 0.0}
+        USERS[email] = user
+    elif user["password_hash"] != pw_hash:
+        raise HTTPException(status_code=401, detail="Парол нодуруст аст.")
+    token = secrets.token_urlsafe(24)
+    TOKENS[token] = email
+    return {"ok": True, "email": email, "token": token, "balance": user["balance"]}
+
+
+@app.get("/api/balance")
+def get_balance(authorization: Optional[str] = Header(default=None)) -> Dict[str, Any]:
+    email = _get_email_from_auth(authorization)
+    if not email or email not in USERS:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return {"ok": True, "email": email, "balance": USERS[email]["balance"]}
+
+
+@app.post("/api/topup/request")
+def topup_request(req: TopupRequest) -> Dict[str, Any]:
+    email = _get_email_from_auth(None, req.token) or "guest"
+    TOPUP_ORDERS[req.code] = {
+        "email": email,
+        "method": req.method,
+        "amount_tjs": req.amount_tjs,
+        "tg_user_id": req.tg_user_id,
+        "tg_username": req.tg_username,
+        "status": "pending",
+        "created_at": int(time.time()),
+    }
+    return {"ok": True, "code": req.code, "status": "pending"}
+
+
+@app.post("/api/order")
+def create_order(req: OrderRequest) -> Dict[str, Any]:
+    if not req.uid.isdigit() or not (5 <= len(req.uid) <= 15):
+        raise HTTPException(status_code=400, detail="UID нодуруст аст.")
+    return {
+        "ok": True,
+        "uid": req.uid,
+        "pack": req.pack,
+        "message": f"Дархости {req.pack} лайк барои UID {req.uid} сабт шуд.",
+    }
