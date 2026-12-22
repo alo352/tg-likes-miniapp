@@ -418,6 +418,9 @@
         <div class="field">
           <input id="customAmt" type="number" min="2" value="100" placeholder="Ё маблағи дилхоҳ — аз 2 TJS" />
         </div>
+        <div class="field">
+          <input id="topupReceipt" placeholder="Рақами чек (Alif / DC)" />
+        </div>
         <button class="btn" type="button" onclick="payTopup()">Пур кардани баланс (TJS)</button>
         <p style="font-size:11px;color:var(--muted);margin:10px 2px 0;text-align:center;">
           Пардохт пас аз тасдиқи чек аз ҷониби админ (@parnetka) ворид мешавад.
@@ -522,10 +525,29 @@
       document.getElementById("customAmt").value = val;
     }
 
-    function payTopup() {
-      const amt = Number(document.getElementById("customAmt").value || 0);
-      if (amt < 2) return alert("Ҳадди ақал — 2 TJS");
-      tg?.openTelegramLink?.("https://t.me/parnetka");
+    async function payTopup() {
+      const tgId = tg?.initDataUnsafe?.user?.id || "";
+      const username = tg?.initDataUnsafe?.user?.username || "";
+      const amount = Number(document.getElementById("customAmt").value || 0);
+      const receipt = document.getElementById("topupReceipt")?.value.trim() || "";
+
+      if (!tgId) return alert("Аз дохили Telegram кушоед.");
+      if (amount < 2) return alert("Ҳадди ақал 2 сомонӣ.");
+
+      try {
+        const res = await fetch("/api/topup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tgId, username, amount, receipt }),
+        });
+        const data = await res.json();
+        if (!data.ok) return alert(data.error || "Хато");
+
+        alert(`Дархост рафт (#${data.topupId}). Баъди тасдиқ +${data.limitsToAdd} лимит мешавад.`);
+        tg?.HapticFeedback?.notificationOccurred?.("success");
+      } catch (err) {
+        alert(err.message || "Хатои шабака");
+      }
     }
 
     function openSupport() {
@@ -633,6 +655,8 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            tgId: tg?.initDataUnsafe?.user?.id || "",
+            username: tg?.initDataUnsafe?.user?.username || "",
             uid: document.getElementById("uid").value.trim(),
             server_name: document.getElementById("server_name").value,
             paymentInfo: document.getElementById("paymentInfo").value.trim(),
