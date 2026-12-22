@@ -3,18 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>FF LIKE SHOP — AMOLED</title>
+  <title>FF LIKE SHOP — Pro AMOLED</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
       --bg: #000000;
-      --surface: #090b10;
-      --surface-2: #10141d;
+      --card: rgba(12, 16, 24, 0.86);
+      --card-2: rgba(18, 24, 36, 0.92);
       --border: rgba(255, 255, 255, 0.09);
-      --text: #f5f7ff;
-      --muted: #8e96ad;
+      --text: #f6f8ff;
+      --muted: #8b95b0;
       --accent: #6d5dfc;
       --accent-2: #00e5a8;
+      --blue: #2563eb;
       --danger: #ff4d6d;
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -28,318 +29,417 @@
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
-      padding-bottom: 96px;
+      padding-bottom: 104px;
     }
 
-    /* Кинематикӣ: нури ороми пасзамина дар AMOLED */
-    .ambient-bg {
+    /* Нурҳои кинематикии AMOLED */
+    .ambient {
       position: fixed;
       inset: 0;
-      pointer-events: none;
       z-index: 0;
+      pointer-events: none;
       overflow: hidden;
     }
     .orb {
       position: absolute;
       border-radius: 50%;
-      filter: blur(80px);
-      opacity: 0.22;
-      transform: translate3d(0, 0, 0);
-      animation: drift 12s var(--ease) infinite alternate;
+      filter: blur(85px);
+      opacity: 0.24;
+      animation: drift 13s var(--ease) infinite alternate;
     }
-    .orb.one { width: 260px; height: 260px; top: -70px; left: -60px; background: #5b46ff; }
-    .orb.two { width: 220px; height: 220px; bottom: 120px; right: -70px; background: #00d2a0; animation-delay: -5s; }
+    .orb.a { width: 280px; height: 280px; top: -90px; left: -70px; background: #5b46ff; }
+    .orb.b { width: 240px; height: 240px; bottom: 110px; right: -80px; background: #00e5a8; animation-delay: -6s; }
+    .orb.c { width: 190px; height: 190px; top: 45%; left: 30%; background: #2563eb; opacity: 0.14; animation-duration: 18s; }
 
     @keyframes drift {
       0% { transform: translate3d(0, 0, 0) scale(1); }
-      100% { transform: translate3d(24px, 28px, 0) scale(1.12); }
+      100% { transform: translate3d(26px, 28px, 0) scale(1.14); }
     }
 
-    .app {
+    .wrap {
       position: relative;
       z-index: 1;
       max-width: 460px;
       margin: 0 auto;
-      padding: 14px 14px 24px;
+      padding: 12px 14px 20px;
     }
 
-    .card {
-      background: linear-gradient(180deg, rgba(16, 20, 29, 0.88), rgba(7, 9, 14, 0.96));
-      border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 14px;
-      backdrop-filter: blur(16px);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-      animation: riseIn 0.55s var(--ease) both;
-    }
-
-    @keyframes riseIn {
-      from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
-      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    }
-
-    /* Header ба сабки профил/баланс */
+    /* Topbar */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      padding: 10px 12px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
       margin-bottom: 12px;
     }
     .brand { display: flex; align-items: center; gap: 10px; }
-    .avatar {
+    .logo {
       width: 42px; height: 42px; border-radius: 14px;
-      display: grid; place-items: center; font-weight: 800; font-size: 16px;
+      display: grid; place-items: center;
+      font-weight: 900; font-size: 16px; color: #05070c;
       background: linear-gradient(135deg, #6d5dfc, #00e5a8);
-      color: #05070b;
       box-shadow: 0 0 24px rgba(109, 93, 252, 0.45);
     }
-    .title { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
-    .sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-    .dot {
+    .brand-title { font-size: 15px; font-weight: 800; line-height: 1.15; }
+    .brand-id { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+    .live-dot {
       width: 7px; height: 7px; border-radius: 50%; background: var(--accent-2);
       box-shadow: 0 0 10px var(--accent-2);
-      animation: pulse 2.2s ease-in-out infinite;
+      animation: pulse 2s ease-in-out infinite;
     }
     @keyframes pulse {
       0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.35); opacity: 0.55; }
+      50% { transform: scale(1.4); opacity: 0.45; }
     }
-    .pill {
-      padding: 7px 12px;
+    .bal-pill {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 6px 6px 12px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(255,255,255,0.06);
       border: 1px solid var(--border);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    /* Қатори иконҳои давраӣ (аз илҳоми расми 3) */
-    .story-row {
-      display: flex;
-      gap: 10px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      margin: 12px 0;
-      padding-bottom: 2px;
-    }
-    .story-row::-webkit-scrollbar { display: none; }
-    .story-btn {
-      flex: 0 0 auto;
-      background: transparent;
-      border: 0;
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      font-size: 11px;
+      font-size: 12px; font-weight: 700;
       cursor: pointer;
-      transition: transform 0.25s var(--ease);
     }
-    .story-btn:active { transform: scale(0.92); }
-    .story-ring {
-      width: 54px; height: 54px; border-radius: 50%;
-      padding: 2px;
-      background: linear-gradient(135deg, #6d5dfc, #00e5a8);
-    }
-    .story-inner {
-      width: 100%; height: 100%; border-radius: 50%;
-      background: var(--surface);
-      display: grid; place-items: center; font-size: 18px;
+    .plus {
+      width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, #2563eb, #6d5dfc);
+      color: #fff; font-size: 15px; font-weight: 800;
     }
 
-    /* Баннери промои кинематикӣ */
-    .promo {
+    /* Табҳо */
+    .view { display: none; animation: viewIn 0.42s var(--ease) both; }
+    .view.active { display: block; }
+    @keyframes viewIn {
+      from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.985); }
+      to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 15px;
+      backdrop-filter: blur(18px);
+      box-shadow: 0 18px 42px rgba(0,0,0,0.65);
+      margin-bottom: 12px;
+    }
+
+    /* Иконҳои давраии интихоби баста */
+    .stories {
+      display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none;
+      margin-bottom: 12px; padding-bottom: 2px;
+    }
+    .stories::-webkit-scrollbar { display: none; }
+    .story {
+      flex: 0 0 auto; border: 0; background: transparent; color: var(--text);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      transition: transform 0.2s var(--ease);
+    }
+    .story:active { transform: scale(0.9); }
+    .ring {
+      width: 56px; height: 56px; border-radius: 50%; padding: 2px;
+      background: linear-gradient(135deg, #6d5dfc, #00e5a8);
+      box-shadow: 0 0 18px rgba(109, 93, 252, 0.28);
+    }
+    .story.selected .ring {
+      background: linear-gradient(135deg, #00e5a8, #38bdf8, #6d5dfc);
+      box-shadow: 0 0 24px rgba(0, 229, 168, 0.45);
+    }
+    .ring-in {
+      width: 100%; height: 100%; border-radius: 50%;
+      background: #070a10; display: grid; place-items: center; font-size: 18px;
+    }
+
+    /* Корти промо / бонус */
+    .hero {
       position: relative;
       overflow: hidden;
-      border-radius: 18px;
-      padding: 14px;
+      border-radius: 22px;
+      padding: 16px;
       margin-bottom: 12px;
-      background: linear-gradient(135deg, rgba(109, 93, 252, 0.22), rgba(0, 229, 168, 0.1));
-      border: 1px solid rgba(109, 93, 252, 0.35);
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.34), rgba(109, 93, 252, 0.24) 55%, rgba(0, 229, 168, 0.14));
+      border: 1px solid rgba(109, 93, 252, 0.42);
     }
-    .promo::after {
+    .hero::after {
       content: "";
-      position: absolute;
-      top: -50%; left: -60%;
-      width: 45%; height: 200%;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+      position: absolute; top: -50%; left: -70%; width: 42%; height: 220%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.14), transparent);
       transform: rotate(22deg);
-      animation: sheen 4.8s var(--ease) infinite;
+      animation: sheen 5s var(--ease) infinite;
     }
-    @keyframes sheen {
-      0% { left: -60%; }
-      60%, 100% { left: 130%; }
-    }
-    .promo h3 { margin: 0 0 4px; font-size: 15px; }
-    .promo p { margin: 0; font-size: 12px; color: #c7d0e8; }
+    @keyframes sheen { 0% { left: -70%; } 55%, 100% { left: 140%; } }
+    .hero h2 { margin: 0 0 4px; font-size: 18px; letter-spacing: -0.2px; }
+    .hero p { margin: 0; font-size: 12px; color: #d5def7; line-height: 1.45; }
 
     /* Форма */
     .field { margin-bottom: 11px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
     input, select {
-      width: 100%;
-      padding: 12px 13px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 14px;
-      outline: none;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      width: 100%; padding: 13px 14px; border-radius: 15px;
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      font-size: 14px; outline: none; transition: border-color 0.2s, box-shadow 0.2s;
     }
     input:focus, select:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.22);
+      box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.25);
     }
 
-    .cta {
-      width: 100%;
-      padding: 14px;
-      border: 0;
-      border-radius: 15px;
-      font-size: 15px;
-      font-weight: 700;
-      color: #fff;
-      background: linear-gradient(90deg, #4b6bff, #7c4dff);
-      box-shadow: 0 12px 28px rgba(109, 93, 252, 0.38);
-      cursor: pointer;
-      transition: transform 0.2s var(--ease), opacity 0.2s ease;
+    .btn {
+      width: 100%; border: 0; border-radius: 16px; padding: 14px;
+      font-size: 15px; font-weight: 800; color: #fff; cursor: pointer;
+      background: linear-gradient(90deg, #2563eb, #6d5dfc, #00c99a);
+      background-size: 180% 180%;
+      box-shadow: 0 14px 30px rgba(79, 70, 229, 0.42);
+      transition: transform 0.18s var(--ease), opacity 0.2s;
+      animation: gradMove 6s ease infinite;
     }
-    .cta:active { transform: scale(0.97); }
-    .cta:disabled { opacity: 0.6; cursor: not-allowed; }
+    @keyframes gradMove {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
-    /* Корти натиҷа */
-    .result {
-      margin-top: 12px;
-      border-radius: 18px;
-      padding: 14px;
-      background: #070b0f;
-      border: 1px solid rgba(0, 229, 168, 0.28);
-      animation: riseIn 0.45s var(--ease) both;
+    /* Натиҷа ва ҳисобкунак */
+    .result-box {
+      border-radius: 18px; padding: 14px; margin-top: 12px;
+      background: #06090e; border: 1px solid rgba(0, 229, 168, 0.3);
+      animation: viewIn 0.4s var(--ease) both;
     }
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 7px 12px; border-radius: 12px; font-size: 13px; font-weight: 700;
-      background: rgba(0, 229, 168, 0.14); color: var(--accent-2);
-      margin-bottom: 10px;
+      padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      background: rgba(0, 229, 168, 0.14); color: var(--accent-2); margin-bottom: 10px;
     }
-    .stats {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px;
+    .badge.err { background: rgba(255, 77, 109, 0.16); color: #ff6b86; }
+    .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stat-tile {
+      background: var(--card-2); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 8px; text-align: center;
     }
-    .stat {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 10px 8px;
-      text-align: center;
-    }
-    .stat .k { font-size: 11px; color: var(--muted); }
-    .stat .v { font-size: 17px; font-weight: 800; margin-top: 4px; color: var(--accent-2); }
+    .stat-tile .k { font-size: 11px; color: var(--muted); }
+    .stat-tile .v { font-size: 18px; font-weight: 800; color: var(--accent-2); margin-top: 3px; }
 
-    /* Панели поёнии шинокунандаи AMOLED */
-    .dock {
-      position: fixed;
-      left: 50%;
-      bottom: 12px;
-      transform: translateX(-50%);
-      width: min(432px, calc(100% - 20px));
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 6px;
-      padding: 7px;
-      border-radius: 22px;
-      background: rgba(10, 12, 18, 0.86);
+    /* Баланс */
+    .bal-hero {
+      border-radius: 22px; padding: 20px 18px; margin-bottom: 12px;
+      background: linear-gradient(135deg, #1d4ed8, #4f46e5 65%, #0ea5e9);
+      box-shadow: 0 18px 36px rgba(37, 99, 235, 0.38);
+      position: relative; overflow: hidden;
+    }
+    .bal-hero .lbl { font-size: 12px; opacity: 0.88; }
+    .bal-hero .val { font-size: 34px; font-weight: 900; margin-top: 4px; letter-spacing: -0.5px; }
+    .amt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+    .amt {
+      border: 1px solid var(--border); background: var(--card-2); color: var(--text);
+      border-radius: 14px; padding: 12px 4px; font-size: 14px; font-weight: 800; cursor: pointer;
+      transition: all 0.2s var(--ease);
+    }
+    .amt.active { border-color: var(--accent-2); background: rgba(0, 229, 168, 0.14); color: var(--accent-2); }
+
+    /* Графики SVG */
+    .chart-wrap {
+      margin-top: 10px;
+      border-radius: 16px;
+      background: #06090f;
       border: 1px solid var(--border);
-      backdrop-filter: blur(18px);
-      z-index: 10;
+      padding: 12px 10px 6px;
+    }
+    .chart-line {
+      stroke-dasharray: 420;
+      stroke-dashoffset: 420;
+      animation: drawLine 1.4s var(--ease) forwards;
+    }
+    @keyframes drawLine { to { stroke-dashoffset: 0; } }
+
+    /* Таърихи фармоишҳо */
+    .hist-item {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 11px 12px; border-radius: 14px; background: var(--card-2);
+      border: 1px solid var(--border); margin-bottom: 8px; font-size: 13px;
+    }
+    .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
+
+    /* Панели поёнии шинокунанда */
+    .dock {
+      position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+      width: min(432px, calc(100% - 20px));
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      padding: 7px; border-radius: 24px;
+      background: rgba(9, 12, 18, 0.88);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      box-shadow: 0 20px 44px rgba(0,0,0,0.75);
+      z-index: 20;
     }
     .dock button {
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      padding: 8px 6px;
-      border-radius: 16px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      border: 0; background: transparent; color: var(--muted);
+      padding: 8px 4px; border-radius: 18px;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 10.5px; font-weight: 700; cursor: pointer;
       transition: all 0.22s var(--ease);
     }
     .dock button.active {
-      background: rgba(109, 93, 252, 0.22);
+      background: linear-gradient(135deg, rgba(109, 93, 252, 0.28), rgba(0, 229, 168, 0.14));
       color: #fff;
     }
+    .dock .ico { font-size: 16px; line-height: 1; }
   </style>
 </head>
 <body>
-  <div class="ambient-bg">
-    <div class="orb one"></div>
-    <div class="orb two"></div>
+  <div class="ambient">
+    <div class="orb a"></div>
+    <div class="orb b"></div>
+    <div class="orb c"></div>
   </div>
 
-  <main class="app">
-    <div class="card">
-      <div class="topbar">
-        <div class="brand">
-          <div class="avatar">FF</div>
+  <main class="wrap">
+    <!-- Topbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">FF</div>
+        <div>
+          <div class="brand-title">FF LIKE SHOP</div>
+          <div class="brand-id"><span class="live-dot"></span><span id="userIdLabel">ID: #20768</span></div>
+        </div>
+      </div>
+      <div class="bal-pill" onclick="goTab('balance')">
+        <span id="topBal">0 TJS</span>
+        <span class="plus">+</span>
+      </div>
+    </header>
+
+    <!-- 1. ДӮКОН -->
+    <section id="tab-shop" class="view active">
+      <div class="stories">
+        <button class="story" type="button" onclick="pickPack(this, '100 Лайк (100 лайк)', '3 сомонӣ')">
+          <div class="ring"><div class="ring-in">⚡</div></div>
+          <span>100 лайк</span>
+        </button>
+        <button class="story selected" type="button" onclick="pickPack(this, '200 Лайк (200 лайк)', '6 сомонӣ')">
+          <div class="ring"><div class="ring-in">🔥</div></div>
+          <span>200 лайк</span>
+        </button>
+        <button class="story" type="button" onclick="pickPack(this, '500 Лайк (500 лайк)', '14 сомонӣ')">
+          <div class="ring"><div class="ring-in">💎</div></div>
+          <span>500 лайк</span>
+        </button>
+        <button class="story" type="button" onclick="goTab('balance')">
+          <div class="ring"><div class="ring-in">💳</div></div>
+          <span>Баланс</span>
+        </button>
+        <button class="story" type="button" onclick="goTab('stats')">
+          <div class="ring"><div class="ring-in">📈</div></div>
+          <span>График</span>
+        </button>
+      </div>
+
+      <div class="hero">
+        <h2 id="heroPack">Бастаи 200 Лайк — 6 сомонӣ</h2>
+        <p>Ирсоли параллелии бастаҳо бе таваққуф, назорати худкори лимит ва навсозии зиндаи натиҷа.</p>
+      </div>
+
+      <div class="card">
+        <form id="orderForm">
+          <div class="field">
+            <label for="uid">UID-и аккаунт</label>
+            <input id="uid" inputmode="numeric" placeholder="14473656600" required />
+          </div>
+          <div class="field">
+            <label for="server_name">Сервер (Region)</label>
+            <select id="server_name">
+              <option value="bd">Bangladesh (bd)</option>
+              <option value="ind">India (ind)</option>
+              <option value="sg">Singapore (sg)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="paymentInfo">Рақами чек ё @username</label>
+            <input id="paymentInfo" placeholder="@parnetka" required />
+          </div>
+          <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
+        </form>
+        <div id="statusBox" class="result-box" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- 2. БАЛАНС -->
+    <section id="tab-balance" class="view">
+      <div class="bal-hero">
+        <div class="lbl">Баланси шумо</div>
+        <div class="val" id="bigBal">0 TJS</div>
+      </div>
+      <div class="card">
+        <label>1. Маблағро интихоб кунед</label>
+        <div class="amt-grid">
+          <button class="amt" type="button" onclick="pickAmt(this, 50)">50</button>
+          <button class="amt active" type="button" onclick="pickAmt(this, 100)">100</button>
+          <button class="amt" type="button" onclick="pickAmt(this, 200)">200</button>
+          <button class="amt" type="button" onclick="pickAmt(this, 500)">500</button>
+        </div>
+        <div class="field">
+          <input id="customAmt" type="number" min="2" value="100" placeholder="Ё маблағи дилхоҳ — аз 2 TJS" />
+        </div>
+        <button class="btn" type="button" onclick="payTopup()">Пур кардани баланс (TJS)</button>
+        <p style="font-size:11px;color:var(--muted);margin:10px 2px 0;text-align:center;">
+          Пардохт пас аз тасдиқи чек аз ҷониби админ (@parnetka) ворид мешавад.
+        </p>
+      </div>
+    </section>
+
+    <!-- 3. ФАРМОИШҲО -->
+    <section id="tab-orders" class="view">
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:10px;">Фармоишҳои охирини шумо</div>
+        <div id="historyList"></div>
+      </div>
+    </section>
+
+    <!-- 4. ПРОФИЛ & ГРАФИК -->
+    <section id="tab-stats" class="view">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <div class="title">FF LIKE SHOP</div>
-            <div class="sub"><span class="dot"></span> AMOLED Live</div>
+            <div style="font-size:12px;color:var(--muted);">Ҳамагӣ лайкҳои ирсолшуда</div>
+            <div style="font-size:26px;font-weight:900;color:var(--accent-2);" id="totalLikesStat">0</div>
+          </div>
+          <div style="text-align:right;">
+            <div style="font-size:12px;color:var(--muted);">Фармоишҳо</div>
+            <div style="font-size:20px;font-weight:800;" id="totalOrdersStat">0</div>
           </div>
         </div>
-        <div class="pill" id="packBadge">200 Лайк</div>
-      </div>
 
-      <div class="story-row">
-        <button class="story-btn" type="button" onclick="setPack('100 Лайк (100 лайк)', '100 Лайк')">
-          <div class="story-ring"><div class="story-inner">⚡</div></div>
-          <span>100</span>
-        </button>
-        <button class="story-btn" type="button" onclick="setPack('200 Лайк (200 лайк)', '200 Лайк')">
-          <div class="story-ring"><div class="story-inner">🔥</div></div>
-          <span>200</span>
-        </button>
-        <button class="story-btn" type="button" onclick="setPack('500 Лайк (500 лайк)', '500 Лайк')">
-          <div class="story-ring"><div class="story-inner">💎</div></div>
-          <span>500</span>
-        </button>
-      </div>
-
-      <div class="promo">
-        <h3>Ирсоли фаврии бастаӣ</h3>
-        <p>Барои 200 лайк дархостҳои параллелӣ бе таваққуф ва санҷиши лимит фаъоланд.</p>
-      </div>
-
-      <form id="orderForm">
-        <div class="field">
-          <label for="uid">UID-и аккаунт</label>
-          <input id="uid" name="uid" inputmode="numeric" placeholder="14473656600" required />
+        <div class="chart-wrap">
+          <svg viewBox="0 0 320 120" width="100%" height="120" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#00e5a8" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="#00e5a8" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <path id="chartArea" fill="url(#gArea)" d="M0,105 L64,85 L128,90 L192,50 L256,60 L320,20 L320,120 L0,120 Z"></path>
+            <path id="chartLine" class="chart-line" fill="none" stroke="#00e5a8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"
+                  d="M0,105 L64,85 L128,90 L192,50 L256,60 L320,20"></path>
+          </svg>
         </div>
-        <div class="field">
-          <label for="server_name">Сервер (Region)</label>
-          <select id="server_name" name="server_name">
-            <option value="bd">Bangladesh (bd)</option>
-            <option value="ind">India (ind)</option>
-            <option value="sg">Singapore (sg)</option>
-          </select>
-        </div>
-        <div class="field">
-          <label for="paymentInfo">Рақами чек ё @username</label>
-          <input id="paymentInfo" name="paymentInfo" placeholder="@parnetka" required />
-        </div>
-        <button class="cta" id="submitBtn" type="submit">Фиристодани фармоиш</button>
-      </form>
 
-      <div id="statusBox" class="result" style="display:none;"></div>
-    </div>
+        <button class="btn" style="margin-top:12px;" type="button" onclick="openSupport()">Тамос бо дастгирӣ (@parnetka)</button>
+      </div>
+    </section>
   </main>
 
   <nav class="dock">
-    <button class="active" type="button" onclick="switchTab(this, 'orderForm')">Фармоиш</button>
-    <button type="button" onclick="switchTab(this, 'statusBox')">Ҳолат</button>
-    <button type="button" onclick="openSupport()">Дастгирӣ</button>
+    <button class="active" data-tab="shop" onclick="goTab('shop')"><span class="ico">🏠</span><span>Дӯкон</span></button>
+    <button data-tab="balance" onclick="goTab('balance')"><span class="ico">💳</span><span>Баланс</span></button>
+    <button data-tab="orders" onclick="goTab('orders')"><span class="ico">🧾</span><span>Фармоиш</span></button>
+    <button data-tab="stats" onclick="goTab('stats')"><span class="ico">📊</span><span>График</span></button>
   </nav>
 
   <script>
@@ -349,73 +449,119 @@
       tg.expand();
       tg.setBackgroundColor?.("#000000");
       tg.setHeaderColor?.("#000000");
+      const uid = tg.initDataUnsafe?.user?.id;
+      if (uid) document.getElementById("userIdLabel").textContent = `ID: №${uid}`;
     }
 
     let selectedPackage = "200 Лайк (200 лайк)";
-    let currentOrderId = null;
+    let selectedPrice = "6 сомонӣ";
     let pollTimer = null;
 
-    function setPack(fullText, shortText) {
-      selectedPackage = fullText;
-      document.getElementById("packBadge").textContent = shortText;
+    function goTab(name) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.getElementById(`tab-${name}`)?.classList.add("active");
+      document.querySelectorAll(".dock button").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === name);
+      });
+      if (name === "orders") renderHistory();
+      if (name === "stats") renderStats();
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
-    function switchTab(btn, targetId) {
-      document.querySelectorAll(".dock button").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.style.display = "block";
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
+    function pickPack(el, pkg, price) {
+      document.querySelectorAll(".story").forEach(s => s.classList.remove("selected"));
+      el.classList.add("selected");
+      selectedPackage = pkg;
+      selectedPrice = price;
+      document.getElementById("heroPack").textContent = `Бастаи ${pkg.split(" (")[0]} — ${price}`;
+      tg?.HapticFeedback?.selectionChanged?.();
+    }
+
+    function pickAmt(el, val) {
+      document.querySelectorAll(".amt").forEach(a => a.classList.remove("active"));
+      el.classList.add("active");
+      document.getElementById("customAmt").value = val;
+    }
+
+    function payTopup() {
+      const amt = Number(document.getElementById("customAmt").value || 0);
+      if (amt < 2) return alert("Ҳадди ақал — 2 TJS");
+      tg?.openTelegramLink?.("https://t.me/parnetka");
     }
 
     function openSupport() {
       tg?.openTelegramLink?.("https://t.me/parnetka");
     }
 
-    function animateNumber(el, target, prefix = "") {
-      const start = 0;
-      const duration = 650;
-      const t0 = performance.now();
-      function frame(now) {
-        const p = Math.min(1, (now - t0) / duration);
-        const eased = 1 - Math.pow(1 - p, 3);
-        const val = Math.round(start + (target - start) * eased);
-        el.textContent = `${prefix}${val}`;
-        if (p < 1) requestAnimationFrame(frame);
+    function saveHistory(order) {
+      const list = JSON.parse(localStorage.getItem("ff_orders") || "[]").filter(x => x.id !== order.id);
+      list.unshift(order);
+      localStorage.setItem("ff_orders", JSON.stringify(list.slice(0, 20)));
+    }
+
+    function renderHistory() {
+      const el = document.getElementById("historyList");
+      const list = JSON.parse(localStorage.getItem("ff_orders") || "[]");
+      if (!list.length) {
+        el.innerHTML = `<div style="color:var(--muted);font-size:13px;text-align:center;padding:18px 0;">Ҳоло фармоиш нест.</div>`;
+        return;
       }
-      requestAnimationFrame(frame);
+      el.innerHTML = list.map(o => `
+        <div class="hist-item">
+          <div>
+            <b>UID: ${o.uid}</b>
+            <small>${o.packageText || "100 Лайк"} · #${o.id}</small>
+          </div>
+          <div style="font-weight:800;color:${o.status === 'approved' ? 'var(--accent-2)' : o.status === 'pending' ? '#facc15' : 'var(--danger)'}">
+            ${o.status === 'approved' ? '+' + (o.result?.likesGiven || 0) : o.status === 'pending' ? 'Интизор' : 'Хато'}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function animateNum(el, target, prefix = "") {
+      const t0 = performance.now();
+      function step(now) {
+        const p = Math.min(1, (now - t0) / 650);
+        const eased = 1 - Math.pow(1 - p, 3);
+        el.textContent = prefix + Math.round(target * eased);
+        if (p < 1) requestAnimationFrame(step);
+      }
+      requestAnimationFrame(step);
+    }
+
+    function renderStats() {
+      const list = JSON.parse(localStorage.getItem("ff_orders") || "[]");
+      const totalLikes = list.reduce((sum, o) => sum + (o.status === "approved" ? Number(o.result?.likesGiven || 0) : 0), 0);
+      animateNum(document.getElementById("totalLikesStat"), totalLikes, "+");
+      animateNum(document.getElementById("totalOrdersStat"), list.length);
     }
 
     function renderOrder(order) {
+      saveHistory(order);
       const box = document.getElementById("statusBox");
       box.style.display = "block";
       const r = order.result || {};
-      const isOk = order.status === "approved";
-      const isBad = order.status === "failed" || order.status === "rejected";
+      const ok = order.status === "approved";
+      const bad = order.status === "failed" || order.status === "rejected";
 
       box.innerHTML = `
-        <div class="badge" style="${isBad ? 'background:rgba(255,77,109,0.16);color:#ff6b86;' : ''}">
-          ${isOk ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : isBad ? "⚠️ " + (r.message || "Рад ё лимит") : "⏳ Дар интизори тасдиқи админ"}
+        <div class="badge ${bad ? 'err' : ''}">
+          ${ok ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : bad ? "⚠️ " + (r.message || "Лимит ё рад") : "⏳ Дар интизори тасдиқи админ"}
         </div>
-        <div style="font-size:13px;">
-          <b>Бозигар:</b> ${r.nickname || "—"} (UID: <code>${order.uid}</code>)
-        </div>
-        <div class="stats">
-          <div class="stat"><div class="k">Пеш аз лайк</div><div class="v" id="vBefore">0</div></div>
-          <div class="stat"><div class="k">Илова шуд</div><div class="v" id="vGiven">0</div></div>
-          <div class="stat"><div class="k">Ҳозира шуд</div><div class="v" id="vAfter">0</div></div>
+        <div style="font-size:13px;"><b>Бозигар:</b> ${r.nickname || "—"} (UID: <code>${order.uid}</code>)</div>
+        <div class="stats-3">
+          <div class="stat-tile"><div class="k">Пеш аз лайк</div><div class="v" id="nBefore">0</div></div>
+          <div class="stat-tile"><div class="k">Илова шуд</div><div class="v" id="nGiven">0</div></div>
+          <div class="stat-tile"><div class="k">Ҳозира шуд</div><div class="v" id="nAfter">0</div></div>
         </div>
       `;
-
-      animateNumber(document.getElementById("vBefore"), Number(r.likesBefore || 0));
-      animateNumber(document.getElementById("vGiven"), Number(r.likesGiven || 0), "+");
-      animateNumber(document.getElementById("vAfter"), Number(r.likesAfter || 0));
+      animateNum(document.getElementById("nBefore"), Number(r.likesBefore || 0));
+      animateNum(document.getElementById("nGiven"), Number(r.likesGiven || 0), "+");
+      animateNum(document.getElementById("nAfter"), Number(r.likesAfter || 0));
     }
 
-    async function pollStatus(orderId) {
+    function pollStatus(orderId) {
       clearInterval(pollTimer);
       pollTimer = setInterval(async () => {
         try {
@@ -423,9 +569,7 @@
           const data = await res.json();
           if (data.ok && data.order) {
             renderOrder(data.order);
-            if (["approved", "failed", "rejected"].includes(data.order.status)) {
-              clearInterval(pollTimer);
-            }
+            if (["approved", "failed", "rejected"].includes(data.order.status)) clearInterval(pollTimer);
           }
         } catch (_) {}
       }, 2500);
@@ -436,31 +580,27 @@
       const btn = document.getElementById("submitBtn");
       btn.disabled = true;
       btn.textContent = "Дар ҳоли фиристодан...";
-
-      const payload = {
-        uid: document.getElementById("uid").value.trim(),
-        server_name: document.getElementById("server_name").value,
-        paymentInfo: document.getElementById("paymentInfo").value.trim(),
-        packageText: selectedPackage,
-        price: selectedPackage.startsWith("200") ? "6 сомонӣ" : "3 сомонӣ",
-      };
-
       try {
         const res = await fetch("/api/order", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            uid: document.getElementById("uid").value.trim(),
+            server_name: document.getElementById("server_name").value,
+            paymentInfo: document.getElementById("paymentInfo").value.trim(),
+            packageText: selectedPackage,
+            price: selectedPrice,
+          }),
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Хатои фармоиш");
-        currentOrderId = data.orderId;
         renderOrder(data.order);
-        pollStatus(currentOrderId);
+        pollStatus(data.orderId);
         tg?.HapticFeedback?.notificationOccurred?.("success");
       } catch (err) {
         const box = document.getElementById("statusBox");
         box.style.display = "block";
-        box.innerHTML = `<div class="badge" style="background:rgba(255,77,109,0.16);color:#ff6b86;">⚠️ ${err.message}</div>`;
+        box.innerHTML = `<div class="badge err">⚠️ ${err.message}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = "Фиристодани фармоиш";
