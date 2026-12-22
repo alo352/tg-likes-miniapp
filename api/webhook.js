@@ -85,51 +85,154 @@ export default async function handler(req, res) {
 
   try {
     const update = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+    const db = getDb();
+    const adminChatId = (process.env.ADMIN_CHAT_ID || "").trim();
+
+    // 1) Қабули чек (акс ё файл) аз корбар дар бот
+    const msg = update.message;
+    if (msg && (msg.photo || msg.document)) {
+      const from = msg.from || {};
+      const tgId = String(from.id || "");
+      const userName =
+        [from.first_name, from.last_name].filter(Boolean).join(" ").trim() ||
+        (from.username ? `@${from.username}` : "Корбар");
+
+      const userSnap = await db.ref(`users/${tgId}`).get();
+      const userData = userSnap.exists() ? userSnap.val() : {};
+      const lastTopupId = userData.lastTopupId;
+
+      if (!lastTopupId) {
+        await callTelegram("sendMessage", {
+          chat_id: msg.chat.id,
+          text: "Аввал дар Mini App маблағ ва усули пардохтро интихоб карда, «Пардохт кардам» пахш кунед.",
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      const topupRef = db.ref(`topups/${lastTopupId}`);
+      const topupSnap = await topupRef.get();
+      const topup = topupSnap.exists() ? topupSnap.val() : null;
+
+      if (!topup) {
+        return res.status(200).json({ ok: true });
+      }
+
+      if (topup.expiresAt && Date.now() > Number(topup.expiresAt)) {
+        await callTelegram("sendMessage", {
+          chat_id: msg.chat.id,
+          text: "⏳ Мӯҳлати 15 дақиқа барои ин пардохт гузашт. Лутфан дар Mini App дархости нав кушоед.",
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      const photoFileId = msg.photo?.[msg.photo.length - 1]?.file_id || null;
+      const docFileId = msg.document?.file_id || null;
+      const captionText = String(msg.caption || "").trim();
+
+      await topupRef.update({
+        receiptFileId: photoFileId || docFileId,
+        receiptType: photoFileId ? "photo" : "document",
+        receiptCaption: captionText,
+        receiptReceivedAt: Date.now(),
+        status: "pending",
+      });
+
+      // СМС ба корбар
+      await callTelegram("sendMessage", {
+        chat_id: msg.chat.id,
+        parse_mode: "HTML",
+        text:
+          `✅ <b>Чек тасдиқ шуд (қабул гардид).</b>\n` +
+          `Дар давоми 5 дақиқа пас аз санҷиши админ маблағ ба балансатон гузаронида мешавад.`,
+      });
+
+      // Фиристодани чек + ном + тугмаҳо ба админ
+      if (adminChatId) {
+        const adminCaption =
+          `🧾 <b>Чек барои санҷиш</b>\n` +
+          `🆔 ID: <code>${topup.id}</code>\n` +
+          `👤 Ном: <b>${userName}</b> (<code>${tgId}</code>)\n` +
+          `🏦 Усул: <b>${topup.methodLabel || topup.method || "—"}</b>\n` +
+          `💰 Маблағ: <b>${topup.amount} TJS</b> (+${topup.limitsToAdd || Math.floor(Number(topup.amount || 0))} лимит)` +
+          (captionText ? `\n📝 Эзоҳ: ${captionText}` : "");
+
+        const kb = {
+          inline_keyboard: [[
+            { text: "✅ Тасдиқи баланс", callback_data: `topup_ok:${topup.id}` },
+            { text: "❌ Рад кардан", callback_data: `topup_no:${topup.id}` },
+          ]],
+        };
+
+        if (photoFileId) {
+          await callTelegram("sendPhoto", {
+            chat_id: adminChatId,
+            photo: photoFileId,
+            caption: adminCaption,
+            parse_mode: "HTML",
+            reply_markup: kb,
+          });
+        } else if (docFileId) {
+          await callTelegram("sendDocument", {
+            chat_id: adminChatId,
+            document: docFileId,
+            caption: adminCaption,
+            parse_mode: "HTML",
+            reply_markup: kb,
+          });
+        }
+      }
+
+      return res.status(200).json({ ok: true });
+    }
+
+    // 2) Коркарди тугмаҳои callback
     const cq = update.callback_query;
     if (!cq?.data) return res.status(200).json({ ok: true });
 
     const [action, targetId] = String(cq.data).split(":");
     if (!targetId) return res.status(200).json({ ok: true });
 
-    const db = getDb();
     const chatId = cq.message?.chat?.id;
     const messageId = cq.message?.message_id;
 
-    // Пополнение: рад кардан
+    // Рад кардани пополнение
     if (action === "topup_no") {
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
       if (!snap.exists()) {
-        await callTelegram("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "Дархост ёфт нашуд",
-          show_alert: true,
-        });
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дархост ёфт нашуд", show_alert: true });
         return res.status(200).json({ ok: true });
       }
+      const topup = snap.val();
       await topupRef.update({ status: "rejected", updatedAt: Date.now() });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
+
       if (chatId && messageId) {
-        await callTelegram("editMessageText", {
+        const method = cq.message?.photo || cq.message?.document ? "editMessageCaption" : "editMessageText";
+        await callTelegram(method, {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `❌ <b>Пополнение рад шуд</b>\n🆔 ID: <code>${targetId}</code>`,
+          [cq.message?.photo || cq.message?.document ? "caption" : "text"]:
+            `❌ <b>Пополнение рад шуд</b>\n🆔 ID: <code>${targetId}</code>`,
+        });
+      }
+
+      if (topup.tgId) {
+        await callTelegram("sendMessage", {
+          chat_id: topup.tgId,
+          text: "❌ Чек ё пардохти шумо тасдиқ нашуд. Агар савол дошта бошед, ба дастгирӣ муроҷиат кунед.",
         });
       }
       return res.status(200).json({ ok: true });
     }
 
-    // Пополнение: тасдиқ + зам кардани баланс ва лимит
+    // Тасдиқи пополнение + зам кардани баланс ва лимит + СМС ба корбар
     if (action === "topup_ok") {
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
       if (!snap.exists()) {
-        await callTelegram("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "Дархост ёфт нашуд",
-          show_alert: true,
-        });
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дархост ёфт нашуд", show_alert: true });
         return res.status(200).json({ ok: true });
       }
 
@@ -157,34 +260,41 @@ export default async function handler(req, res) {
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: `+${limitsToAdd} лимит зам шуд` });
 
       if (chatId && messageId) {
-        await callTelegram("editMessageText", {
+        const isMedia = Boolean(cq.message?.photo || cq.message?.document);
+        await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `✅ <b>Баланс тасдиқ шуд</b>\n👤 TG ID: <code>${topup.tgId}</code>\n💰 +${amount} TJS\n🎟 +${limitsToAdd} лимит`,
+          [isMedia ? "caption" : "text"]:
+            `✅ <b>Баланс тасдиқ шуд</b>\n👤 TG ID: <code>${topup.tgId}</code>\n💰 +${amount} TJS\n🎟 +${limitsToAdd} лимит`,
+        });
+      }
+
+      if (topup.tgId) {
+        await callTelegram("sendMessage", {
+          chat_id: topup.tgId,
+          parse_mode: "HTML",
+          text:
+            `✅ <b>Пулатон гузашт!</b>\n` +
+            `💰 Баланс: <b>+${amount} TJS</b>\n` +
+            `🎟 Лимит: <b>+${limitsToAdd}</b>`,
         });
       }
       return res.status(200).json({ ok: true });
     }
 
-    // Фармоишҳои лайк
+    // 3) Фармоишҳои лайк
     const orderRef = db.ref(`orders/${targetId}`);
-    const snap = await orderRef.get();
-    const order = snap.exists() ? snap.val() : null;
+    const orderSnap = await orderRef.get();
+    const order = orderSnap.exists() ? orderSnap.val() : null;
 
     if (!order) {
-      await callTelegram("answerCallbackQuery", {
-        callback_query_id: cq.id,
-        text: "Фармоиш ёфт нашуд",
-        show_alert: true,
-      });
+      await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Фармоиш ёфт нашуд", show_alert: true });
       return res.status(200).json({ ok: true });
     }
 
     if (action === "reject") {
-      const updatedAt = Date.now();
-      await orderRef.update({ status: "rejected", updatedAt });
-
+      await orderRef.update({ status: "rejected", updatedAt: Date.now() });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
       if (chatId && messageId) {
         await callTelegram("editMessageText", {
@@ -224,20 +334,14 @@ export default async function handler(req, res) {
       }
 
       if (!deducted) {
-        await callTelegram("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: "Лимит нокифоя аст",
-          show_alert: true,
-        });
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Лимит нокифоя аст", show_alert: true });
         return res.status(200).json({ ok: true });
       }
 
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дар ҳоли фиристодан..." });
       const result = await sendLikesBatch(order);
       const status = result.ok ? "approved" : "failed";
-      const updatedAt = Date.now();
 
-      // Агар API лайк нафиристад, лимитро ба корбар баргардон
       if (!result.ok && order.tgId) {
         const userRef = db.ref(`users/${order.tgId}`);
         await userRef.transaction((curr) => {
@@ -250,7 +354,7 @@ export default async function handler(req, res) {
         });
       }
 
-      await orderRef.update({ status, result, updatedAt });
+      await orderRef.update({ status, result, updatedAt: Date.now() });
 
       if (chatId && messageId) {
         const line = result.ok
