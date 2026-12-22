@@ -313,20 +313,20 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      const neededLimits = Number(
-        order.neededLimits || Math.max(1, Math.ceil(Number(order.likesCount || 100) / 100))
-      );
+      const fallbackPrice = Number(order.likesCount || 100) >= 500 ? 14 : Number(order.likesCount || 100) >= 200 ? 6 : 3;
+      const priceMatch = String(order.price || "").match(/(\d+(?:\.\d+)?)/);
+      const priceToDeduct = Number(order.priceTjs ?? (priceMatch ? priceMatch[1] : fallbackPrice));
 
       let deducted = true;
       if (order.tgId) {
         const userRef = db.ref(`users/${order.tgId}`);
         const tx = await userRef.transaction((curr) => {
           if (!curr) return curr;
-          const curLimits = Number(curr.limits || 0);
-          if (curLimits < neededLimits) return;
+          const curBal = Number(curr.balanceTjs || 0);
+          if (curBal < priceToDeduct) return;
           return {
             ...curr,
-            limits: curLimits - neededLimits,
+            balanceTjs: curBal - priceToDeduct,
             updatedAt: Date.now(),
           };
         });
@@ -334,7 +334,7 @@ export default async function handler(req, res) {
       }
 
       if (!deducted) {
-        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Лимит нокифоя аст", show_alert: true });
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Баланс нокифоя аст", show_alert: true });
         return res.status(200).json({ ok: true });
       }
 
@@ -348,7 +348,7 @@ export default async function handler(req, res) {
           if (!curr) return curr;
           return {
             ...curr,
-            limits: Number(curr.limits || 0) + neededLimits,
+            balanceTjs: Number(curr.balanceTjs || 0) + priceToDeduct,
             updatedAt: Date.now(),
           };
         });
@@ -358,8 +358,8 @@ export default async function handler(req, res) {
 
       if (chatId && messageId) {
         const line = result.ok
-          ? `✅ <b>Иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven}\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}`
-          : `⚠️ <b>Хато</b>: ${result.message || "API ҷавоб надод"} (лимит баргардонида шуд)`;
+          ? `✅ <b>Иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven}\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}\n💸 -${priceToDeduct} TJS`
+          : `⚠️ <b>Хато</b>: ${result.message || "API ҷавоб надод"} (баланс баргардонида шуд)`;
         await callTelegram("editMessageText", {
           chat_id: chatId,
           message_id: messageId,
