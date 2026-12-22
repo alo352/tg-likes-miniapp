@@ -507,6 +507,7 @@
       });
       if (name === "orders") renderHistory();
       if (name === "stats") renderStats();
+      if (name === "balance") loadUserProfile();
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
@@ -631,7 +632,10 @@
           const data = await res.json();
           if (data.ok && data.order) {
             renderOrder(data.order);
-            if (["approved", "failed", "rejected"].includes(data.order.status)) clearInterval(pollTimer);
+            if (["approved", "failed", "rejected"].includes(data.order.status)) {
+              clearInterval(pollTimer);
+              loadUserProfile();
+            }
           }
         } catch (_) {}
       }, 2500);
@@ -723,6 +727,22 @@
       window.visualViewport?.addEventListener("resize", syncViewport);
       window.visualViewport?.addEventListener("scroll", syncViewport);
     })();
+
+    async function loadUserProfile() {
+      const tgId = tg?.initDataUnsafe?.user?.id;
+      if (!tgId) return;
+      try {
+        const res = await fetch(`/api/user?tgId=${encodeURIComponent(tgId)}`, { cache: "no-store" });
+        const data = await res.json();
+        if (!data.ok || !data.user) return;
+        const bal = Number(data.user.balanceTjs || 0);
+        const lim = Number(data.user.limits || 0);
+        document.getElementById("topBal").textContent = `${bal} TJS (${lim} лимит)`;
+        document.getElementById("bigBal").textContent = `${bal} TJS`;
+      } catch (_) {}
+    }
+
+    loadUserProfile();
   </script>
 </body>
 </html>
