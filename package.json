@@ -2,8 +2,5 @@
   "name": "tg-likes-miniapp",
   "version": "1.0.0",
   "private": true,
-  "type": "module",
-  "dependencies": {
-    "ioredis": "^5.4.1"
-  }
+  "type": "module"
 }
