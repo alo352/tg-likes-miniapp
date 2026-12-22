@@ -1,8 +1,5 @@
 import crypto from "crypto";
-
-function getDbUrl() {
-  return (process.env.FIREBASE_DB_URL || "").trim().replace(/\/+$/, "");
-}
+import { getDb } from "./_firebase.js";
 
 function parsePackLikes(packageText = "") {
   const m = String(packageText).match(/(\d+)/);
@@ -48,9 +45,6 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   try {
-    const dbUrl = getDbUrl();
-    if (!dbUrl) return res.status(500).json({ ok: false, error: "FIREBASE_DB_URL танзим нашудааст." });
-
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const uid = String(body.uid || "").trim();
     const server_name = String(body.server_name || "bd").trim();
@@ -75,16 +69,11 @@ export default async function handler(req, res) {
       result: null,
     };
 
-    const putRes = await fetch(`${dbUrl}/orders/${orderId}.json`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(order),
-    });
-    if (!putRes.ok) return res.status(500).json({ ok: false, error: "Хатои сабт дар Firebase." });
+    await getDb().ref(`orders/${orderId}`).set(order);
 
     const alertSent = await sendAdminAlert(order);
     return res.status(200).json({ ok: true, orderId, alertSent, order });
   } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message });
+    return res.status(500).json({ ok: false, error: err.message || "Хатои сабт дар Firebase." });
   }
 }
