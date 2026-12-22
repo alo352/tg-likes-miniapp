@@ -6,20 +6,33 @@ import os
 import secrets
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="FF LIKE SHOP API")
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# In-memory demo stores (replace with Redis/KV in production)
 USERS: Dict[str, Dict[str, Any]] = {}
 TOKENS: Dict[str, str] = {}
 TOPUP_ORDERS: Dict[str, Dict[str, Any]] = {}
 
-LIKE_API_URL = os.getenv("LIKE_API_URL", "").strip()
-LIKE_API_KEY = os.getenv("LIKE_API_KEY", "").strip()
+# Supports both LIKE_API_* and LIKES_API_* variable names in Vercel
+LIKE_API_URL = (os.getenv("LIKE_API_URL") or os.getenv("LIKES_API_URL") or "").strip()
+LIKE_API_KEY = (os.getenv("LIKE_API_KEY") or os.getenv("LIKES_API_KEY") or "").strip()
+PROXY_URL = os.getenv("PROXY_URL", "").strip()
 
 PACK_PRICES: Dict[int, float] = {
     200: 2.00,
@@ -79,24 +92,50 @@ def _call_like_provider(uid: str, pack: int) -> Dict[str, Any]:
     if not LIKE_API_URL:
         raise HTTPException(
             status_code=503,
-            detail="LIKE_API_URL танзим нашудааст; API-и лайкҳо пайваст нест.",
+            detail="LIKE_API_URL / LIKES_API_URL танзим нашудааст; API-и лайкҳо пайваст нест.",
         )
 
-    payload = json.dumps({"uid": uid, "pack": pack}).encode("utf-8")
-    headers = {"Content-Type": "application/json"}
-    if LIKE_API_KEY:
-        headers["Authorization"] = f"Bearer {LIKE_API_KEY}"
+    base_url = LIKE_API_URL.rstrip("?")
+    query = urllib.parse.urlencode({"key": LIKE_API_KEY, "uid": uid})
+    if "key=" in base_url or "uid=" in base_url:
+        full_url = base_url
+    else:
+        sep = "&" if "?" in base_url else "?"
+        full_url = f"{base_url}{sep}{query}"
 
-    req = urllib.request.Request(LIKE_API_URL, data=payload, headers=headers, method="POST")
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) "
+            "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1"
+        ),
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+
+    req = urllib.request.Request(full_url, headers=headers, method="GET")
+
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            raw = resp.read().decode("utf-8")
-            return json.loads(raw) if raw else {}
+        if PROXY_URL:
+            proxy_handler = urllib.request.ProxyHandler({"http": PROXY_URL, "https": PROXY_URL})
+            opener = urllib.request.build_opener(proxy_handler)
+            with opener.open(req, timeout=25) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+        else:
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+
+        return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="ignore")
-        raise HTTPException(status_code=502, detail=f"Хатои провайдери лайк ({exc.code}): {body[:200]}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Хатои провайдери лайк ({exc.code}): {body[:200]}",
+        )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Пайвастшавӣ ба API-и лайк нашуд: {exc}")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Пайвастшавӣ ба API-и лайк нашуд: {exc}",
+        )
 
 
 @app.post("/api/auth/login")
@@ -159,7 +198,12 @@ def create_order(
         user["balance"] = round(float(user["balance"]) - price, 2)
 
     provider_res = _call_like_provider(req.uid, req.pack)
-    likes_given = int(provider_res.get("likes_given") or provider_res.get("added") or 0)
+    likes_given = int(
+        provider_res.get("likes_given")
+        or provider_res.get("LikesGivenByAPI")
+        or provider_res.get("added")
+        or 0
+    )
 
     if likes_given <= 0 and user is not None:
         user["balance"] = round(float(user["balance"]) + price, 2)
@@ -168,10 +212,15 @@ def create_order(
         "ok": likes_given > 0,
         "uid": req.uid,
         "pack": req.pack,
-        "player_name": provider_res.get("player_name") or provider_res.get("nickname") or f"UID {req.uid}",
-        "region": provider_res.get("region"),
-        "likes_before": provider_res.get("likes_before"),
-        "likes_after": provider_res.get("likes_after"),
+        "player_name": (
+            provider_res.get("player_name")
+            or provider_res.get("PlayerNickname")
+            or provider_res.get("nickname")
+            or f"UID {req.uid}"
+        ),
+        "region": provider_res.get("region") or provider_res.get("Region"),
+        "likes_before": provider_res.get("likes_before") or provider_res.get("LikesbeforeCommand"),
+        "likes_after": provider_res.get("likes_after") or provider_res.get("LikesafterCommand"),
         "likes_given": likes_given,
         "balance": user["balance"] if user is not None else None,
         "message": provider_res.get("message")
