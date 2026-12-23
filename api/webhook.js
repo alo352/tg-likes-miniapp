@@ -1,5 +1,7 @@
 import { getDb } from "./_firebase.js";
 
+const DAILY_LIKE_QUOTA = 200;
+
 function getFallbackPriceTjs(likesCount) {
   const n = Number(likesCount || 200);
   if (n >= 40000) return 280;
@@ -23,17 +25,18 @@ async function callTelegram(method, payload) {
   return r.json().catch(() => null);
 }
 
-async function sendLikesBatch(order) {
+async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
   const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
   const apiKey = (process.env.LIKE_API_KEY || "").trim();
-  const totalBatches = Math.max(1, Math.ceil(Number(order.likesCount || 200) / 100));
-  const maxBatchesPerReq = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 20));
+  const targetLikes = Math.max(1, Math.min(Number(order.likesCount || capLikes), capLikes));
+  const totalBatches = Math.max(1, Math.ceil(targetLikes / 100));
+  const maxBatchesPerReq = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 2));
   const batches = Math.min(totalBatches, maxBatchesPerReq);
 
   const requests = Array.from({ length: batches }, async () => {
     const url = new URL(baseUrl);
     url.searchParams.set("uid", String(order.uid));
-    url.searchParams.set("server_name", String(order.server_name || "bd"));
+    url.searchParams.set("server_name", String(order.server_name || "ru"));
     if (apiKey) url.searchParams.set("key", apiKey);
 
     try {
@@ -159,7 +162,6 @@ export default async function handler(req, res) {
         status: "pending",
       });
 
-      // СМС ба корбар
       await callTelegram("sendMessage", {
         chat_id: msg.chat.id,
         parse_mode: "HTML",
@@ -168,7 +170,6 @@ export default async function handler(req, res) {
           `Дар давоми 5 дақиқа пас аз санҷиши админ маблағ ба балансатон гузаронида мешавад.`,
       });
 
-      // Фиристодани чек + ном + тугмаҳо ба админ
       if (adminChatId) {
         const adminCaption =
           `🧾 <b>Чек барои санҷиш</b>\n` +
@@ -217,7 +218,6 @@ export default async function handler(req, res) {
     const chatId = cq.message?.chat?.id;
     const messageId = cq.message?.message_id;
 
-    // Рад кардани пополнение
     if (action === "topup_no") {
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
@@ -230,12 +230,12 @@ export default async function handler(req, res) {
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
 
       if (chatId && messageId) {
-        const method = cq.message?.photo || cq.message?.document ? "editMessageCaption" : "editMessageText";
-        await callTelegram(method, {
+        const isMedia = Boolean(cq.message?.photo || cq.message?.document);
+        await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          [cq.message?.photo || cq.message?.document ? "caption" : "text"]:
+          [isMedia ? "caption" : "text"]:
             `❌ <b>Пополнение рад шуд</b>\n🆔 ID: <code>${targetId}</code>`,
         });
       }
@@ -249,7 +249,6 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // Тасдиқи пополнение + зам кардани баланс ва лимит + СМС ба корбар
     if (action === "topup_ok") {
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
@@ -336,7 +335,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 3) Фармоишҳои лайк
+    // 3) Фармоишҳои лайк + авто-лайки рӯзонаи 200-лайкӣ (якрӯзакунии баста ба 200)
     const orderRef = db.ref(`orders/${targetId}`);
     const orderSnap = await orderRef.get();
     const order = orderSnap.exists() ? orderSnap.val() : null;
@@ -391,8 +390,12 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дар ҳоли фиристодан..." });
-      const result = await sendLikesBatch(order);
+      await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рӯзи 1 (200 лайк) фиристода мешавад..." });
+
+      const rawLikes = Math.max(DAILY_LIKE_QUOTA, Number(order.likesCount || DAILY_LIKE_QUOTA));
+      const daysTotal = Math.ceil(rawLikes / DAILY_LIKE_QUOTA);
+      const totalLikes = daysTotal * DAILY_LIKE_QUOTA; // масалан 500 -> 3 рӯз = 600 лайк
+      const result = await sendLikesBatch(order, DAILY_LIKE_QUOTA);
       const status = result.ok ? "approved" : "failed";
 
       if (!result.ok && order.tgId) {
@@ -407,17 +410,68 @@ export default async function handler(req, res) {
         });
       }
 
-      await orderRef.update({ status, result, updatedAt: Date.now() });
+      const now = Date.now();
+      const deliveredLikes = result.ok ? DAILY_LIKE_QUOTA : 0;
+      const remainingLikes = Math.max(0, totalLikes - deliveredLikes);
+      const daysDone = result.ok ? (remainingLikes === 0 ? daysTotal : 1) : 0;
+      const daysLeft = Math.ceil(remainingLikes / DAILY_LIKE_QUOTA);
+      const percent = Math.min(100, Math.round((deliveredLikes / totalLikes) * 1000) / 10);
+
+      if (result.ok) {
+        await db.ref(`autoLikes/${targetId}`).set({
+          orderId: String(order.id || targetId),
+          tgId: String(order.tgId || ""),
+          uid: String(order.uid),
+          server_name: String(order.server_name || "ru"),
+          nickname: result.nickname || "",
+          requestedLikes: rawLikes,
+          totalLikes,
+          deliveredLikes,
+          remainingLikes,
+          dailyQuota: DAILY_LIKE_QUOTA,
+          daysTotal,
+          daysDone,
+          daysLeft,
+          percent,
+          status: remainingLikes > 0 ? "active" : "completed",
+          createdAt: now,
+          lastRunAt: now,
+          nextRunAt: now + 24 * 60 * 60 * 1000,
+        });
+      }
+
+      await orderRef.update({
+        status,
+        result,
+        autoLike: result.ok ? { requestedLikes: rawLikes, totalLikes, deliveredLikes, remainingLikes, daysTotal, daysDone, daysLeft, percent } : null,
+        updatedAt: now,
+      });
 
       if (chatId && messageId) {
         const line = result.ok
-          ? `✅ <b>Иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven}\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}\n💸 -${priceToDeduct} TJS`
+          ? `✅ <b>Рӯзи 1 иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven || DAILY_LIKE_QUOTA} (аз ${totalLikes}, ${daysTotal} рӯз)\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}\n⏳ Боқӣ: ${daysLeft} рӯз (${percent}%)\n💸 -${priceToDeduct} TJS`
           : `⚠️ <b>Хато</b>: ${result.message || "API ҷавоб надод"} (баланс баргардонида шуд)`;
         await callTelegram("editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
           text: `🆔 <code>${order.id || targetId}</code> | UID: <code>${order.uid}</code>\n${line}`,
+        });
+      }
+
+      if (order.tgId && result.ok) {
+        await callTelegram("sendMessage", {
+          chat_id: order.tgId,
+          parse_mode: "HTML",
+          text:
+            `⚡ <b>Авто-лайк оғоз шуд (рӯзи ${daysDone}/${daysTotal})</b>\n` +
+            `🆔 UID: <code>${order.uid}</code>\n` +
+            `👤 Номи аккаунт: <b>${result.nickname || "—"}</b>\n` +
+            `📊 Пеш аз лайк: <b>${result.likesBefore ?? "—"}</b>\n` +
+            `✅ Имрӯз рафт: <b>+${result.likesGiven || DAILY_LIKE_QUOTA}</b>\n` +
+            `📈 Ҳозира шуд: <b>${result.likesAfter ?? "—"}</b>\n` +
+            `📦 Ҷамъ: <b>${deliveredLikes} / ${totalLikes}</b> (${percent}%)\n` +
+            `⏳ Рӯзҳои боқимонда: <b>${daysLeft} рӯз</b>`,
         });
       }
     }
