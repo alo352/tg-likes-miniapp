@@ -2,21 +2,28 @@ import { getDb } from "./_firebase.js";
 
 function parseLikesCount(packageText = "") {
   const m = String(packageText).match(/(\d+)/);
-  return m ? Number(m[1]) : 100;
+  return m ? Number(m[1]) : 200;
 }
 
 function getPriceTjs(likesCount, priceRaw = "") {
   const numMatch = String(priceRaw).match(/(\d+(?:\.\d+)?)/);
   if (numMatch) return Number(numMatch[1]);
-  if (likesCount >= 500) return 14;
-  if (likesCount >= 200) return 6;
-  return 3;
+  if (likesCount >= 40000) return 280;
+  if (likesCount >= 20000) return 150;
+  if (likesCount >= 10000) return 80;
+  if (likesCount >= 5000) return 42;
+  if (likesCount >= 2500) return 22;
+  if (likesCount >= 1000) return 9;
+  if (likesCount >= 500) return 5;
+  return 2;
 }
 
 async function sendLikesBatch(order) {
   const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
   const apiKey = (process.env.LIKE_API_KEY || "").trim();
-  const batches = Math.max(1, Math.ceil(Number(order.likesCount || 100) / 100));
+  const totalBatches = Math.max(1, Math.ceil(Number(order.likesCount || 200) / 100));
+  const maxBatchesPerReq = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 20));
+  const batches = Math.min(totalBatches, maxBatchesPerReq);
 
   const requests = Array.from({ length: batches }, async () => {
     const url = new URL(baseUrl);
@@ -162,7 +169,7 @@ export default async function handler(req, res) {
 
     await db.ref(`orders/${orderId}`).set(baseOrder);
 
-    // 2) Авто-ирсоли лайк (масалан 200 лайк = 2 бастаи 100-тай)
+    // 2) Авто-ирсоли лайк
     const result = await sendLikesBatch(baseOrder);
     const status = result.ok ? "approved" : "failed";
 
