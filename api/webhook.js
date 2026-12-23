@@ -1,5 +1,17 @@
 import { getDb } from "./_firebase.js";
 
+function getFallbackPriceTjs(likesCount) {
+  const n = Number(likesCount || 200);
+  if (n >= 40000) return 280;
+  if (n >= 20000) return 150;
+  if (n >= 10000) return 80;
+  if (n >= 5000) return 42;
+  if (n >= 2500) return 22;
+  if (n >= 1000) return 9;
+  if (n >= 500) return 5;
+  return 2;
+}
+
 async function callTelegram(method, payload) {
   const botToken = (process.env.BOT_TOKEN || "").trim();
   if (!botToken) return null;
@@ -14,7 +26,9 @@ async function callTelegram(method, payload) {
 async function sendLikesBatch(order) {
   const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
   const apiKey = (process.env.LIKE_API_KEY || "").trim();
-  const batches = Math.max(1, Math.ceil(Number(order.likesCount || 100) / 100));
+  const totalBatches = Math.max(1, Math.ceil(Number(order.likesCount || 200) / 100));
+  const maxBatchesPerReq = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 20));
+  const batches = Math.min(totalBatches, maxBatchesPerReq);
 
   const requests = Array.from({ length: batches }, async () => {
     const url = new URL(baseUrl);
@@ -313,7 +327,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      const fallbackPrice = Number(order.likesCount || 100) >= 500 ? 14 : Number(order.likesCount || 100) >= 200 ? 6 : 3;
+      const fallbackPrice = getFallbackPriceTjs(order.likesCount);
       const priceMatch = String(order.price || "").match(/(\d+(?:\.\d+)?)/);
       const priceToDeduct = Number(order.priceTjs ?? (priceMatch ? priceMatch[1] : fallbackPrice));
 
