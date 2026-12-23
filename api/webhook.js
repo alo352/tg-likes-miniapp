@@ -218,7 +218,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
       const topup = snap.val();
-      await topupRef.update({ status: "rejected", updatedAt: Date.now() });
+      await topupRef.update({ status: "rejected", rejectedAt: Date.now(), updatedAt: Date.now() });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
 
       if (chatId && messageId) {
@@ -270,7 +270,13 @@ export default async function handler(req, res) {
         };
       });
 
-      await topupRef.update({ status: "approved", updatedAt: Date.now() });
+      const approvedAt = Date.now();
+      await topupRef.update({
+        status: "approved",
+        approvedAt,
+        receiptNumber: topup.receiptNumber || `PP-${targetId}`,
+        updatedAt: approvedAt,
+      });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: `+${limitsToAdd} лимит зам шуд` });
 
       if (chatId && messageId) {
