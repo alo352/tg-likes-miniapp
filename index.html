@@ -293,6 +293,23 @@
       box-shadow: 0 0 0 3px rgba(109, 93, 252, 0.25);
     }
 
+    .player-preview {
+      margin-top: 7px;
+      padding: 9px 12px;
+      border-radius: 13px;
+      background: rgba(0, 229, 168, 0.08);
+      border: 1px solid rgba(0, 229, 168, 0.28);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      animation: viewIn 0.28s var(--ease) both;
+    }
+    .player-preview.show { display: flex; }
+    .player-preview .pname { font-weight: 800; color: #fff; }
+    .player-preview .pmeta { font-size: 11px; color: var(--accent-2); font-weight: 700; }
+
     .btn {
       width: 100%; border: 0; border-radius: 16px; padding: 14px;
       font-size: 15px; font-weight: 800; color: #fff; cursor: pointer;
@@ -311,24 +328,73 @@
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
     .result-box {
-      border-radius: 18px; padding: 14px; margin-top: 12px;
-      background: #06090e; border: 1px solid rgba(0, 229, 168, 0.3);
+      border-radius: 20px;
+      padding: 15px;
+      margin-top: 13px;
+      background: linear-gradient(160deg, rgba(10, 16, 26, 0.98), rgba(6, 9, 14, 0.98));
+      border: 1px solid rgba(0, 229, 168, 0.34);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65), 0 0 28px rgba(0, 229, 168, 0.12);
       animation: viewIn 0.4s var(--ease) both;
       scroll-margin-bottom: 120px;
     }
+    .res-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
     .badge {
       display: inline-flex; align-items: center; gap: 6px;
-      padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
-      background: rgba(0, 229, 168, 0.14); color: var(--accent-2); margin-bottom: 10px;
+      padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 800;
+      background: rgba(0, 229, 168, 0.14); color: var(--accent-2);
     }
     .badge.err { background: rgba(255, 77, 109, 0.16); color: #ff6b86; }
+    .res-cost {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: #c7d2fe;
+      padding: 5px 10px;
+      border-radius: 10px;
+      background: rgba(109, 93, 252, 0.18);
+      border: 1px solid rgba(109, 93, 252, 0.35);
+    }
+    .res-player {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .res-player b { color: #fff; }
+    .res-chips {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .res-chip {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
     .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
     .stat-tile {
       background: var(--card-2); border: 1px solid var(--border);
-      border-radius: 14px; padding: 10px 8px; text-align: center;
+      border-radius: 14px; padding: 11px 8px; text-align: center;
     }
     .stat-tile .k { font-size: 11px; color: var(--muted); }
-    .stat-tile .v { font-size: 18px; font-weight: 800; color: var(--accent-2); margin-top: 3px; }
+    .stat-tile .v { font-size: 18px; font-weight: 900; color: var(--accent-2); margin-top: 3px; }
+    .stat-tile.hi { border-color: rgba(0, 229, 168, 0.4); background: rgba(0, 229, 168, 0.08); }
 
     .bal-hero {
       border-radius: 22px; padding: 20px 18px; margin-bottom: 12px;
@@ -609,23 +675,29 @@
               <button class="kb-hide-btn" type="button" onclick="dismissKeyboard()">Пӯшидан ✓</button>
             </div>
             <input id="uid" inputmode="numeric" enterkeyhint="next" placeholder="14473656600" required />
+            <div class="player-preview" id="playerPreview">
+              <div>
+                <div style="font-size:10.5px;color:var(--muted);">Бозигар ёфт шуд</div>
+                <div class="pname" id="previewNick">—</div>
+              </div>
+              <div class="pmeta" id="previewMeta">LVL — · ❤️ —</div>
+            </div>
           </div>
           <div class="field">
             <div class="field-head">
               <label for="server_name">Сервер (Region)</label>
             </div>
             <select id="server_name">
-              <option value="bd">Bangladesh (bd)</option>
-              <option value="ind">India (ind)</option>
+              <option value="ru">Russia (ru)</option>
               <option value="sg">Singapore (sg)</option>
             </select>
           </div>
           <div class="field">
             <div class="field-head">
-              <label for="paymentInfo">Рақами чек ё @username</label>
+              <label for="paymentInfo">@ ник</label>
               <button class="kb-hide-btn" type="button" onclick="dismissKeyboard()">Пӯшидан ✓</button>
             </div>
-            <input id="paymentInfo" enterkeyhint="done" placeholder="@parnetka" required />
+            <input id="paymentInfo" enterkeyhint="done" placeholder="Лутфан @ ник худро нависед" required />
           </div>
           <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
         </form>
@@ -754,6 +826,8 @@
       tg.setHeaderColor?.("#000000");
       const uid = tg.initDataUnsafe?.user?.id;
       if (uid) document.getElementById("userIdLabel").textContent = `ID: №${uid}`;
+      const uname = tg.initDataUnsafe?.user?.username;
+      if (uname) document.getElementById("paymentInfo").value = `@${uname}`;
     }
 
     let selectedPackage = "200 Лайк (200 лайк)";
@@ -761,6 +835,7 @@
     let selectedMethod = "alif";
     let pollTimer = null;
     let countdownTimer = null;
+    let lookupTimer = null;
     let expiresAtMs = Date.now() + 15 * 60 * 1000;
 
     function syncDockOrb() {
@@ -927,7 +1002,7 @@
         <div class="hist-item">
           <div>
             <b>UID: ${o.uid}</b>
-            <small>${o.packageText || "200 Лайк"} · #${o.id}</small>
+            <small>${o.packageText || "200 Лайк"} · ${(o.server_name || "ru").toUpperCase()} · #${o.id}</small>
           </div>
           <div style="font-weight:800;color:${o.status === 'approved' ? 'var(--accent-2)' : o.status === 'pending' ? '#facc15' : 'var(--danger)'}">
             ${o.status === 'approved' ? '+' + (o.result?.likesGiven || 0) : o.status === 'pending' ? 'Интизор' : 'Хато'}
@@ -961,15 +1036,29 @@
       const r = order.result || {};
       const ok = order.status === "approved";
       const bad = order.status === "failed" || order.status === "rejected";
+      const level = r.level || r.Level || r.playerLevel || order.level || "—";
+      const region = String(order.server_name || "ru").toUpperCase();
+      const costText = order.priceTjs ? `-${order.priceTjs} TJS` : (order.price || "");
 
       box.innerHTML = `
-        <div class="badge ${bad ? 'err' : ''}">
-          ${ok ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : bad ? "⚠️ " + (r.message || "Лимит ё рад") : "⏳ Дар ҳоли иҷро"}
+        <div class="res-top">
+          <div class="badge ${bad ? 'err' : ''}">
+            ${ok ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : bad ? "⚠️ " + (r.message || "Лимит ё рад") : "⏳ Дар ҳоли иҷро"}
+          </div>
+          ${costText ? `<div class="res-cost">${costText}</div>` : ""}
         </div>
-        <div style="font-size:13px;"><b>Бозигар:</b> ${r.nickname || "—"} (UID: <code>${order.uid}</code>)</div>
+        <div class="res-player">
+          <div><b>Бозигар:</b> ${r.nickname || "—"}</div>
+          <div style="color:var(--muted);font-size:12px;">UID: <code>${order.uid}</code></div>
+        </div>
+        <div class="res-chips">
+          <span class="res-chip">🎮 Уровень: <b style="color:#fff;">${level}</b></span>
+          <span class="res-chip">🌐 Регион: <b style="color:#fff;">${region}</b></span>
+          <span class="res-chip">📦 ${order.packageText || "200 Лайк"}</span>
+        </div>
         <div class="stats-3">
           <div class="stat-tile"><div class="k">Пеш аз лайк</div><div class="v" id="nBefore">0</div></div>
-          <div class="stat-tile"><div class="k">Илова шуд</div><div class="v" id="nGiven">0</div></div>
+          <div class="stat-tile hi"><div class="k">Аз API рафт</div><div class="v" id="nGiven">0</div></div>
           <div class="stat-tile"><div class="k">Ҳозира шуд</div><div class="v" id="nAfter">0</div></div>
         </div>
       `;
@@ -995,6 +1084,52 @@
         } catch (_) {}
       }, 2500);
     }
+
+    async function lookupPlayerPreview() {
+      const uid = document.getElementById("uid").value.trim();
+      const region = document.getElementById("server_name").value;
+      const preview = document.getElementById("playerPreview");
+      const nickEl = document.getElementById("previewNick");
+      const metaEl = document.getElementById("previewMeta");
+
+      if (uid.length < 5) {
+        preview.classList.remove("show");
+        return;
+      }
+
+      const cached = JSON.parse(localStorage.getItem("ff_orders") || "[]").find(o => String(o.uid) === uid && o.result?.nickname);
+      if (cached) {
+        nickEl.textContent = cached.result.nickname;
+        const lvl = cached.result.level || cached.result.Level || "—";
+        const likes = cached.result.likesAfter ?? "—";
+        metaEl.textContent = `LVL ${lvl} · ❤️ ${likes}`;
+        preview.classList.add("show");
+      }
+
+      try {
+        const res = await fetch(`/api/player?uid=${encodeURIComponent(uid)}&server_name=${encodeURIComponent(region)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const nick = data.nickname || data.PlayerNickname || data.name;
+        if (data.ok && nick) {
+          nickEl.textContent = nick;
+          const lvl = data.level ?? data.Level ?? "—";
+          const likes = data.likes ?? data.Likes ?? "—";
+          metaEl.textContent = `LVL ${lvl} · ❤️ ${likes}`;
+          preview.classList.add("show");
+        }
+      } catch (_) {}
+    }
+
+    document.getElementById("uid").addEventListener("input", () => {
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(lookupPlayerPreview, 450);
+    });
+
+    document.getElementById("server_name").addEventListener("change", () => {
+      clearTimeout(lookupTimer);
+      lookupTimer = setTimeout(lookupPlayerPreview, 150);
+    });
 
     document.getElementById("uid").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
