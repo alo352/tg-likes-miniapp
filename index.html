@@ -514,6 +514,38 @@
     .receipt-row span { color: var(--muted); }
     .receipt-row b { color: #fff; text-align: right; }
 
+    .receipts-list { display: grid; gap: 9px; }
+    .receipt-item {
+      padding: 12px 13px;
+      border-radius: 16px;
+      background: #06090f;
+      border: 1px solid rgba(0, 229, 168, 0.25);
+    }
+    .receipt-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .receipt-top strong { font-size: 16px; color: var(--accent-2); }
+    .badge-ok {
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(0, 229, 168, 0.14);
+      color: var(--accent-2);
+    }
+    .receipt-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .receipt-meta b { color: var(--text); }
+    .empty-msg {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 18px 8px;
+    }
+
     .chart-wrap {
       margin-top: 10px; border-radius: 16px; background: #06090f;
       border: 1px solid var(--border); padding: 12px 10px 6px;
@@ -531,12 +563,12 @@
     }
     .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
 
-    /* Floating Glassy Dock */
+    /* Floating Glassy Dock (5 tabs) */
     .dock {
       position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
-      width: min(432px, calc(100% - 20px));
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-      padding: 7px; border-radius: 26px;
+      width: min(444px, calc(100% - 16px));
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+      padding: 7px 5px; border-radius: 26px;
       background: rgba(12, 16, 24, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       backdrop-filter: blur(22px);
@@ -545,7 +577,7 @@
       z-index: 20; overflow: visible;
     }
     .dock-orb {
-      position: absolute; top: -18px; left: 0; width: 54px; height: 54px; border-radius: 50%;
+      position: absolute; top: -18px; left: 0; width: 52px; height: 52px; border-radius: 50%;
       background: radial-gradient(circle at 35% 30%, rgba(0, 229, 168, 0.34), rgba(12, 20, 32, 0.96) 70%);
       border: 1px solid rgba(0, 229, 168, 0.65);
       box-shadow: 0 0 24px rgba(0, 229, 168, 0.42), 0 10px 24px rgba(0, 0, 0, 0.65);
@@ -554,11 +586,11 @@
     }
     .dock button {
       position: relative; z-index: 2; border: 0; background: transparent; color: var(--muted);
-      padding: 8px 4px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 3px;
-      font-size: 10.5px; font-weight: 700; cursor: pointer;
+      padding: 8px 2px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 9.8px; font-weight: 700; cursor: pointer; white-space: nowrap;
       transition: transform 0.35s var(--ease), color 0.25s ease;
     }
-    .dock button .ico { font-size: 17px; line-height: 1; transition: transform 0.38s var(--ease); }
+    .dock button .ico { font-size: 16px; line-height: 1; transition: transform 0.38s var(--ease); }
     .dock button.active { color: #ffffff; transform: translateY(-13px); }
     .dock button.active .ico { transform: scale(1.16); filter: drop-shadow(0 0 10px rgba(0, 229, 168, 0.65)); }
 
@@ -695,7 +727,6 @@
         <div class="val" id="bigBal">0 TJS</div>
       </div>
 
-      <!-- Step 1: Select amount & method (NO timer until invoice created) -->
       <div class="card" id="topupSelectCard">
         <label>1. Маблағро интихоб кунед</label>
         <div class="amt-grid">
@@ -736,7 +767,6 @@
         </div>
       </div>
 
-      <!-- Step 2: Active Invoice + 15:00 countdown + Cancel -->
       <div class="card" id="topupInvoiceCard" style="display:none;">
         <div class="invoice-head">
           <div>
@@ -773,7 +803,6 @@
         </div>
       </div>
 
-      <!-- Step 3: Cancelled Screen -->
       <div class="card" id="topupCancelledCard" style="display:none;">
         <div class="state-center">
           <div class="state-ico bad">✕</div>
@@ -786,7 +815,6 @@
         </div>
       </div>
 
-      <!-- Step 4: Approved Receipt Screen -->
       <div class="card" id="topupApprovedCard" style="display:none;">
         <div class="state-center">
           <div class="state-ico ok">✓</div>
@@ -809,6 +837,13 @@
       <div class="card">
         <div style="font-weight:800;margin-bottom:10px;">Фармоишҳои охирини шумо</div>
         <div id="historyList"></div>
+      </div>
+    </section>
+
+    <section id="tab-receipts" class="view">
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:10px;">Чекҳои тасдиқшуда</div>
+        <div id="receiptsList" class="receipts-list"></div>
       </div>
     </section>
 
@@ -848,7 +883,8 @@
     <div class="dock-orb" id="dockOrb"></div>
     <button class="active" data-tab="shop" onclick="goTab('shop')"><span class="ico">🏠</span><span>Дӯкон</span></button>
     <button data-tab="balance" onclick="goTab('balance')"><span class="ico">💳</span><span>Баланс</span></button>
-    <button data-tab="orders" onclick="goTab('orders')"><span class="ico">🧾</span><span>Фармоиш</span></button>
+    <button data-tab="orders" onclick="goTab('orders')"><span class="ico">📦</span><span>Фармоиш</span></button>
+    <button data-tab="receipts" onclick="goTab('receipts')"><span class="ico">🧾</span><span>Чекҳо</span></button>
     <button data-tab="stats" onclick="goTab('stats')"><span class="ico">📊</span><span>График</span></button>
   </nav>
 
@@ -857,6 +893,16 @@
       alif: { name: "Alif", label: "Рақами корти Alif:", number: "4444888816473593" },
       dc:   { name: "Dushanbe City", label: "Рақами Dushanbe City (DC):", number: "9762000208700509" },
     };
+
+    const TJ_DAYS = [
+      "Якшанбе",
+      "Душанбе",
+      "Сешанбе",
+      "Чоршанбе",
+      "Панҷшанбе",
+      "Ҷумъа",
+      "Шанбе",
+    ];
 
     const tg = window.Telegram?.WebApp;
     if (tg) {
@@ -877,7 +923,7 @@
     let topupPollTimer = null;
     let countdownTimer = null;
     let lookupTimer = null;
-    let activeTopup = null; // { topupId, amount, method, expiresAt }
+    let activeTopup = null;
 
     function syncDockOrb() {
       const dock = document.getElementById("mainDock");
@@ -917,6 +963,64 @@
       const d = ts ? new Date(ts) : new Date();
       const pad = n => String(n).padStart(2, "0");
       return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function formatReceiptDateTime(ts) {
+      const d = new Date(Number(ts || Date.now()));
+      const dayName = TJ_DAYS[d.getDay()] || "";
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      const yyyy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, "0");
+      const min = String(d.getMinutes()).padStart(2, "0");
+      const ss = String(d.getSeconds()).padStart(2, "0");
+      return `${dayName}, ${dd}.${mm}.${yyyy}, ${hh}:${min}:${ss}`;
+    }
+
+    function getReceiptsKey() {
+      const tgId = String(tg?.initDataUnsafe?.user?.id || "guest");
+      return `ff_like_receipts_${tgId}`;
+    }
+
+    function saveReceiptItem(item) {
+      const key = getReceiptsKey();
+      const current = JSON.parse(localStorage.getItem(key) || "[]");
+      const rawNum = String(item.receiptNumber || item.topupId || "");
+      const receiptNumber = rawNum.startsWith("PP-") ? rawNum : `PP-${rawNum}`;
+      const filtered = current.filter(x => x.receiptNumber !== receiptNumber);
+
+      filtered.unshift({
+        topupId: String(item.topupId || ""),
+        receiptNumber,
+        amount: Number(item.amount || 0),
+        method: item.method || "Alif",
+        approvedAt: Number(item.approvedAt || Date.now()),
+      });
+
+      localStorage.setItem(key, JSON.stringify(filtered.slice(0, 100)));
+      renderReceiptsList();
+    }
+
+    function renderReceiptsList() {
+      const box = document.getElementById("receiptsList");
+      if (!box) return;
+      const items = JSON.parse(localStorage.getItem(getReceiptsKey()) || "[]");
+      if (!items.length) {
+        box.innerHTML = `<div class="empty-msg">Ҳоло чеки тасдиқшуда нест.</div>`;
+        return;
+      }
+
+      box.innerHTML = items.map(r => `
+        <div class="receipt-item">
+          <div class="receipt-top">
+            <strong>+${Number(r.amount || 0).toFixed(2)} TJS</strong>
+            <span class="badge-ok">Тасдиқшуда</span>
+          </div>
+          <div class="receipt-meta">Рақам: <b>${r.receiptNumber}</b></div>
+          <div class="receipt-meta">Усул: <b>${r.method}</b></div>
+          <div class="receipt-meta">Вақт: <b>${formatReceiptDateTime(r.approvedAt)}</b></div>
+        </div>
+      `).join("");
     }
 
     function updateInvoiceCountdown() {
@@ -976,6 +1080,7 @@
       document.querySelectorAll(".dock button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
       requestAnimationFrame(syncDockOrb);
       if (name === "orders") renderHistory();
+      if (name === "receipts") renderReceiptsList();
       if (name === "stats") renderStats();
       if (name === "balance") loadUserProfile();
       tg?.HapticFeedback?.selectionChanged?.();
@@ -993,10 +1098,22 @@
       const info = PAY_REQUISITES[data.method || selectedMethod] || PAY_REQUISITES.alif;
       const amt = Number(data.amount || activeTopup?.amount || 0);
       const num = data.receiptNumber || data.topupId || activeTopup?.topupId || "PP-000000";
+      const receiptNumber = String(num).startsWith("PP-") ? num : `PP-${num}`;
+      const approvedAt = Number(data.approvedAt || Date.now());
+
       document.getElementById("okAmtText").textContent = `+${amt.toFixed(2)} TJS`;
-      document.getElementById("rcpNumber").textContent = String(num).startsWith("PP-") ? num : `PP-${num}`;
-      document.getElementById("rcpDate").textContent = formatNowDate(data.approvedAt);
+      document.getElementById("rcpNumber").textContent = receiptNumber;
+      document.getElementById("rcpDate").textContent = formatNowDate(approvedAt);
       document.getElementById("rcpMethod").textContent = info.name;
+
+      saveReceiptItem({
+        topupId: data.topupId || activeTopup?.topupId || "",
+        receiptNumber,
+        amount: amt,
+        method: info.name,
+        approvedAt,
+      });
+
       showTopupCard("topupApprovedCard");
       loadUserProfile();
       tg?.HapticFeedback?.notificationOccurred?.("success");
@@ -1326,6 +1443,7 @@
 
     window.addEventListener("resize", syncDockOrb);
     loadUserProfile();
+    renderReceiptsList();
     setTimeout(syncDockOrb, 60);
   </script>
 </body>
