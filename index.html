@@ -327,6 +327,32 @@
     .btn:active { transform: scale(0.97); }
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
 
+    .btn-ghost {
+      width: 100%;
+      border-radius: 15px;
+      padding: 12px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      background: rgba(255, 77, 109, 0.12);
+      border: 1px solid rgba(255, 77, 109, 0.42);
+      color: #ff7b93;
+      transition: transform 0.18s var(--ease), background 0.2s ease;
+    }
+    .btn-ghost:active { transform: scale(0.98); }
+
+    .btn-soft {
+      width: 100%;
+      border-radius: 15px;
+      padding: 12px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+
     .result-box {
       border-radius: 20px;
       padding: 15px;
@@ -372,20 +398,11 @@
       font-size: 13px;
     }
     .res-player b { color: #fff; }
-    .res-chips {
-      display: flex;
-      gap: 6px;
-      flex-wrap: wrap;
-      margin-top: 8px;
-    }
+    .res-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .res-chip {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--muted);
-      padding: 4px 9px;
-      border-radius: 999px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
+      font-size: 11px; font-weight: 700; color: var(--muted);
+      padding: 4px 9px; border-radius: 999px;
+      background: var(--card-2); border: 1px solid var(--border);
     }
     .stats-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
     .stat-tile {
@@ -414,17 +431,9 @@
 
     .pay-methods { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
     .pay-card {
-      border: 1px solid var(--border);
-      background: var(--card-2);
-      border-radius: 16px;
-      padding: 11px;
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      cursor: pointer;
-      text-align: left;
-      color: var(--text);
-      transition: all 0.2s var(--ease);
+      border: 1px solid var(--border); background: var(--card-2); border-radius: 16px;
+      padding: 11px; display: flex; align-items: center; gap: 9px;
+      cursor: pointer; text-align: left; color: var(--text); transition: all 0.2s var(--ease);
     }
     .pay-card.active {
       border-color: var(--accent-2);
@@ -440,46 +449,77 @@
     .pay-title { font-size: 13px; font-weight: 800; }
     .pay-sub { font-size: 10.5px; color: var(--muted); }
 
-    .requisit-box {
-      border-radius: 16px;
-      padding: 12px;
-      background: #06090f;
-      border: 1px solid rgba(109, 93, 252, 0.35);
+    .invoice-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
       margin-bottom: 12px;
+    }
+    .invoice-badge {
+      padding: 6px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+      background: rgba(250, 204, 21, 0.14); color: #facc15;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+    }
+    .invoice-amt-box {
+      text-align: center; padding: 16px 12px; border-radius: 18px;
+      background: #06090f; border: 1px solid rgba(109, 93, 252, 0.35); margin-bottom: 12px;
+    }
+    .invoice-amt { font-size: 32px; font-weight: 900; color: #fff; letter-spacing: -0.5px; }
+    .invoice-id { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .requisit-box {
+      border-radius: 16px; padding: 12px; background: #06090f;
+      border: 1px solid rgba(109, 93, 252, 0.35); margin-bottom: 12px;
     }
     .req-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .req-num { font-size: 16px; font-weight: 900; color: var(--accent-2); letter-spacing: 0.4px; }
     .copy-btn {
-      border: 1px solid rgba(0, 229, 168, 0.4);
-      background: rgba(0, 229, 168, 0.14);
-      color: var(--accent-2);
-      border-radius: 10px;
-      padding: 6px 10px;
-      font-size: 11px;
-      font-weight: 800;
-      cursor: pointer;
+      border: 1px solid rgba(0, 229, 168, 0.45);
+      background: rgba(0, 229, 168, 0.16); color: var(--accent-2);
+      border-radius: 11px; padding: 8px 13px; font-size: 12px; font-weight: 800; cursor: pointer;
     }
+    .copy-btn.copied { background: #00e5a8; color: #04110c; }
     .timer-row {
-      margin-top: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 12px;
-      color: #facc15;
-      font-weight: 700;
+      margin-top: 10px; display: flex; justify-content: space-between; align-items: center;
+      font-size: 12.5px; color: #facc15; font-weight: 800;
     }
     .timer-row.expired { color: var(--danger); }
 
+    .state-center { text-align: center; padding: 10px 4px; }
+    .state-ico {
+      width: 66px; height: 66px; border-radius: 50%; margin: 0 auto 12px;
+      display: grid; place-items: center; font-size: 30px; font-weight: 900;
+    }
+    .state-ico.bad {
+      background: linear-gradient(135deg, #ff4d6d, #ff8a3d);
+      box-shadow: 0 12px 30px rgba(255, 77, 109, 0.35);
+    }
+    .state-ico.ok {
+      background: linear-gradient(135deg, #00e5a8, #10b981);
+      color: #05130d;
+      box-shadow: 0 12px 30px rgba(0, 229, 168, 0.35);
+    }
+    .strike-amt {
+      font-size: 22px; font-weight: 900; color: #ff7b93;
+      text-decoration: line-through; margin: 6px 0;
+    }
+    .ok-amt { font-size: 30px; font-weight: 900; color: var(--accent-2); margin: 4px 0 8px; }
+    .receipt-table {
+      margin-top: 12px; border-radius: 16px; background: #06090f;
+      border: 1px solid var(--border); overflow: hidden; text-align: left;
+    }
+    .receipt-row {
+      display: flex; justify-content: space-between; gap: 12px;
+      padding: 11px 14px; font-size: 12.5px; border-bottom: 1px solid var(--border);
+    }
+    .receipt-row:last-child { border-bottom: 0; }
+    .receipt-row span { color: var(--muted); }
+    .receipt-row b { color: #fff; text-align: right; }
+
     .chart-wrap {
-      margin-top: 10px;
-      border-radius: 16px;
-      background: #06090f;
-      border: 1px solid var(--border);
-      padding: 12px 10px 6px;
+      margin-top: 10px; border-radius: 16px; background: #06090f;
+      border: 1px solid var(--border); padding: 12px 10px 6px;
     }
     .chart-line {
-      stroke-dasharray: 420;
-      stroke-dashoffset: 420;
+      stroke-dasharray: 420; stroke-dashoffset: 420;
       animation: drawLine 1.4s var(--ease) forwards;
     }
     @keyframes drawLine { to { stroke-dashoffset: 0; } }
@@ -493,84 +533,37 @@
 
     /* Floating Glassy Dock */
     .dock {
-      position: fixed;
-      left: 50%;
-      bottom: 12px;
-      transform: translateX(-50%);
+      position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
       width: min(432px, calc(100% - 20px));
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 4px;
-      padding: 7px;
-      border-radius: 26px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      padding: 7px; border-radius: 26px;
       background: rgba(12, 16, 24, 0.88);
       border: 1px solid rgba(255, 255, 255, 0.14);
       backdrop-filter: blur(22px);
-      box-shadow:
-        0 20px 44px rgba(0, 0, 0, 0.78),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.14);
       transition: transform 0.24s var(--ease), opacity 0.2s ease;
-      z-index: 20;
-      overflow: visible;
+      z-index: 20; overflow: visible;
     }
     .dock-orb {
-      position: absolute;
-      top: -18px;
-      left: 0;
-      width: 54px;
-      height: 54px;
-      border-radius: 50%;
+      position: absolute; top: -18px; left: 0; width: 54px; height: 54px; border-radius: 50%;
       background: radial-gradient(circle at 35% 30%, rgba(0, 229, 168, 0.34), rgba(12, 20, 32, 0.96) 70%);
       border: 1px solid rgba(0, 229, 168, 0.65);
-      box-shadow:
-        0 0 24px rgba(0, 229, 168, 0.42),
-        0 10px 24px rgba(0, 0, 0, 0.65);
-      pointer-events: none;
-      z-index: 1;
-      transform: translate3d(0, 0, 0);
+      box-shadow: 0 0 24px rgba(0, 229, 168, 0.42), 0 10px 24px rgba(0, 0, 0, 0.65);
+      pointer-events: none; z-index: 1; transform: translate3d(0, 0, 0);
       transition: transform 0.42s var(--ease);
     }
     .dock button {
-      position: relative;
-      z-index: 2;
-      border: 0;
-      background: transparent;
-      color: var(--muted);
-      padding: 8px 4px;
-      border-radius: 18px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 3px;
-      font-size: 10.5px;
-      font-weight: 700;
-      cursor: pointer;
+      position: relative; z-index: 2; border: 0; background: transparent; color: var(--muted);
+      padding: 8px 4px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 10.5px; font-weight: 700; cursor: pointer;
       transition: transform 0.35s var(--ease), color 0.25s ease;
     }
-    .dock button .ico {
-      font-size: 17px;
-      line-height: 1;
-      transition: transform 0.38s var(--ease);
-    }
-    .dock button.active {
-      color: #ffffff;
-      transform: translateY(-13px);
-    }
-    .dock button.active .ico {
-      transform: scale(1.16);
-      filter: drop-shadow(0 0 10px rgba(0, 229, 168, 0.65));
-    }
+    .dock button .ico { font-size: 17px; line-height: 1; transition: transform 0.38s var(--ease); }
+    .dock button.active { color: #ffffff; transform: translateY(-13px); }
+    .dock button.active .ico { transform: scale(1.16); filter: drop-shadow(0 0 10px rgba(0, 229, 168, 0.65)); }
 
-    body.keyboard-open .dock {
-      opacity: 0;
-      pointer-events: none;
-      transform: translate(-50%, 140%);
-    }
-    body.keyboard-open .packs-grid,
-    body.keyboard-open .hero {
-      opacity: 0.38;
-      transition: opacity 0.2s ease;
-    }
+    body.keyboard-open .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 140%); }
+    body.keyboard-open .packs-grid, body.keyboard-open .hero { opacity: 0.38; transition: opacity 0.2s ease; }
   </style>
 </head>
 <body>
@@ -611,49 +604,42 @@
           <div class="pack-likes">200</div>
           <div class="pack-price">2 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="500" data-price="5" data-label="500 Лайк (500 лайк)" data-price-text="5 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">POP</span>
           <div class="pack-ico">🔥</div>
           <div class="pack-likes">500</div>
           <div class="pack-price">5 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="1000" data-price="9" data-label="1000 Лайк (1000 лайк)" data-price-text="9 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">1K</span>
           <div class="pack-ico">💎</div>
           <div class="pack-likes">1,000</div>
           <div class="pack-price">9 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="2500" data-price="22" data-label="2500 Лайк (2500 лайк)" data-price-text="22 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">BOOST</span>
           <div class="pack-ico">🚀</div>
           <div class="pack-likes">2,500</div>
           <div class="pack-price">22 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="5000" data-price="42" data-label="5000 Лайк (5000 лайк)" data-price-text="42 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">PRO</span>
           <div class="pack-ico">👑</div>
           <div class="pack-likes">5,000</div>
           <div class="pack-price">42 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="10000" data-price="80" data-label="10000 Лайк (10000 лайк)" data-price-text="80 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">VIP</span>
           <div class="pack-ico">🌌</div>
           <div class="pack-likes">10,000</div>
           <div class="pack-price">80 TJS</div>
         </button>
-
         <button class="pack-card" type="button" data-likes="20000" data-price="150" data-label="20000 Лайк (20000 лайк)" data-price-text="150 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">ULTRA</span>
           <div class="pack-ico">☄️</div>
           <div class="pack-likes">20,000</div>
           <div class="pack-price">150 TJS</div>
         </button>
-
         <button class="pack-card mega" type="button" data-likes="40000" data-price="280" data-label="40000 Лайк (40000 лайк)" data-price-text="280 сомонӣ" onclick="selectPackCard(this)">
           <span class="pack-tag">MAX 40K</span>
           <div class="pack-ico">🔱</div>
@@ -684,9 +670,7 @@
             </div>
           </div>
           <div class="field">
-            <div class="field-head">
-              <label for="server_name">Сервер (Region)</label>
-            </div>
+            <div class="field-head"><label for="server_name">Сервер (Region)</label></div>
             <select id="server_name">
               <option value="ru">Russia (ru)</option>
               <option value="sg">Singapore (sg)</option>
@@ -710,7 +694,9 @@
         <div class="lbl">Баланси шумо</div>
         <div class="val" id="bigBal">0 TJS</div>
       </div>
-      <div class="card">
+
+      <!-- Step 1: Select amount & method (NO timer until invoice created) -->
+      <div class="card" id="topupSelectCard">
         <label>1. Маблағро интихоб кунед</label>
         <div class="amt-grid">
           <button class="amt" type="button" onclick="pickAmt(this, 50)">50</button>
@@ -740,27 +726,81 @@
           </button>
         </div>
 
-        <div class="requisit-box">
-          <div style="font-size:11px;color:var(--muted);margin-bottom:4px;" id="reqLabel">Рақами корти Alif:</div>
-          <div class="req-top">
-            <div class="req-num" id="reqNumber">4444888816473593</div>
-            <button class="copy-btn" type="button" onclick="copyReq()">Нусха</button>
-          </div>
-          <div class="timer-row" id="timerRow">
-            <span>⏳ Вақти гузаронидани пул: <b id="timerText">15:00</b></span>
-          </div>
-          <div style="font-size:11px;color:var(--muted);margin-top:6px;line-height:1.4;">
-            Шумо то 15 дақиқа вақт доред пулро гузаронед, вагарна пас аз 15 дақиқа пардохт намегузарад.
-          </div>
-        </div>
-
         <div class="field">
           <input id="topupReceipt" placeholder="Эзоҳ ё рақами чек (ихтиёрӣ)" />
         </div>
 
-        <button class="btn" id="paidBtn" type="button" onclick="payTopup()">Пардохт кардам</button>
-        <div id="topupHint" style="font-size:11.5px;color:var(--accent-2);margin:10px 2px 0;text-align:center;line-height:1.45;">
-          Пас аз пахши «Пардохт кардам», чекро дар ҳамин бот фиристед.
+        <button class="btn" id="paidBtn" type="button" onclick="createTopupInvoice()">Пардохт кардам</button>
+        <div id="topupHint" style="font-size:11.5px;color:var(--muted);margin:10px 2px 0;text-align:center;line-height:1.45;">
+          Пас аз пахши «Пардохт кардам», корт ва ҳисобкунаки 15-дақиқаӣ кушода мешавад.
+        </div>
+      </div>
+
+      <!-- Step 2: Active Invoice + 15:00 countdown + Cancel -->
+      <div class="card" id="topupInvoiceCard" style="display:none;">
+        <div class="invoice-head">
+          <div>
+            <div style="font-size:15px;font-weight:900;" id="invMethodTitle">Пуркунӣ тавассути Alif</div>
+            <div style="font-size:11.5px;color:var(--muted);">Интизори тасдиқи бот</div>
+          </div>
+          <span class="invoice-badge">⏳ Интизор</span>
+        </div>
+
+        <div class="invoice-amt-box">
+          <div style="font-size:11.5px;color:var(--muted);">Барои пардохт</div>
+          <div class="invoice-amt" id="invAmount">100.00 TJS</div>
+          <div class="invoice-id" id="invIdText">Дархост № PP-000000</div>
+        </div>
+
+        <div class="requisit-box">
+          <div style="font-size:11px;color:var(--muted);margin-bottom:4px;" id="invReqLabel">Рақами корти Alif:</div>
+          <div class="req-top">
+            <div class="req-num" id="invReqNumber">4444888816473593</div>
+            <button class="copy-btn" id="copyInvBtn" type="button" onclick="copyInvoiceReq()">Нусха</button>
+          </div>
+          <div class="timer-row" id="invTimerRow">
+            <span>⏳ Вақти гузаронидани пул: <b id="invTimerText">15:00</b></span>
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:var(--accent-2);text-align:center;margin-bottom:10px;line-height:1.45;">
+          Пулро гузаронед ва акси чекро дар бот фиристед. Пас аз тасдиқи шумо дар бот, экран худкор нав мешавад.
+        </div>
+
+        <div style="display:grid;gap:8px;">
+          <button class="btn-soft" type="button" onclick="checkTopupStatus(true)">Санҷидани ҳолати пардохт</button>
+          <button class="btn-ghost" type="button" onclick="cancelTopupInvoice()">Бекор кардани дархост (Отмена)</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Cancelled Screen -->
+      <div class="card" id="topupCancelledCard" style="display:none;">
+        <div class="state-center">
+          <div class="state-ico bad">✕</div>
+          <div style="font-size:20px;font-weight:900;">Пуркунӣ бекор шуд</div>
+          <div class="strike-amt" id="cancelAmtText">100.00 TJS</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.45;margin-bottom:14px;">
+            Дархост бекор карда шуд. Агар аллакай пул гузаронида бошед, чекро ба дастгирӣ фиристед.
+          </div>
+          <button class="btn" type="button" onclick="resetTopupFlow()">Пуркунии нав</button>
+        </div>
+      </div>
+
+      <!-- Step 4: Approved Receipt Screen -->
+      <div class="card" id="topupApprovedCard" style="display:none;">
+        <div class="state-center">
+          <div class="state-ico ok">✓</div>
+          <div style="font-size:20px;font-weight:900;">Баланс пур шуд</div>
+          <div class="ok-amt" id="okAmtText">+100.00 TJS</div>
+          <div style="font-size:12.5px;color:var(--muted);">Маблағ ба ҳисоби шумо ворид шуд.</div>
+
+          <div class="receipt-table">
+            <div class="receipt-row"><span>Рақам</span><b id="rcpNumber">PP-000000</b></div>
+            <div class="receipt-row"><span>Сана ва вақт</span><b id="rcpDate">—</b></div>
+            <div class="receipt-row"><span>Усул</span><b id="rcpMethod">Alif</b></div>
+          </div>
+
+          <button class="btn" style="margin-top:14px;" type="button" onclick="resetTopupFlow()">Пуркунии нав</button>
         </div>
       </div>
     </section>
@@ -814,8 +854,8 @@
 
   <script>
     const PAY_REQUISITES = {
-      alif: { label: "Рақами корти Alif:", number: "4444888816473593" },
-      dc:   { label: "Рақами Dushanbe City (DC):", number: "9762000208700509" },
+      alif: { name: "Alif", label: "Рақами корти Alif:", number: "4444888816473593" },
+      dc:   { name: "Dushanbe City", label: "Рақами Dushanbe City (DC):", number: "9762000208700509" },
     };
 
     const tg = window.Telegram?.WebApp;
@@ -834,16 +874,16 @@
     let selectedPrice = "2 сомонӣ";
     let selectedMethod = "alif";
     let pollTimer = null;
+    let topupPollTimer = null;
     let countdownTimer = null;
     let lookupTimer = null;
-    let expiresAtMs = Date.now() + 15 * 60 * 1000;
+    let activeTopup = null; // { topupId, amount, method, expiresAt }
 
     function syncDockOrb() {
       const dock = document.getElementById("mainDock");
       const orb = document.getElementById("dockOrb");
       const activeBtn = dock?.querySelector("button.active");
       if (!dock || !orb || !activeBtn) return;
-
       const dockRect = dock.getBoundingClientRect();
       const btnRect = activeBtn.getBoundingClientRect();
       const x = btnRect.left - dockRect.left + (btnRect.width - orb.offsetWidth) / 2;
@@ -853,73 +893,78 @@
     function selectPackCard(el) {
       document.querySelectorAll(".pack-card").forEach(c => c.classList.remove("active"));
       el.classList.add("active");
-
       const likes = Number(el.dataset.likes || 200);
       const price = Number(el.dataset.price || 2);
       selectedPackage = el.dataset.label || `${likes} Лайк (${likes} лайк)`;
       selectedPrice = el.dataset.priceText || `${price} сомонӣ`;
-
       document.getElementById("activePackBadge").textContent = `${likes.toLocaleString()} · ${price} TJS`;
       document.getElementById("heroPack").textContent = `Бастаи ${likes.toLocaleString()} Лайк — ${price} сомонӣ`;
-
       const hero = document.getElementById("heroBanner");
       hero.classList.remove("pulse-swap");
       void hero.offsetWidth;
       hero.classList.add("pulse-swap");
-
       tg?.HapticFeedback?.impactOccurred?.("medium");
     }
 
-    function updateCountdown() {
-      const left = Math.max(0, expiresAtMs - Date.now());
+    function showTopupCard(cardId) {
+      ["topupSelectCard", "topupInvoiceCard", "topupCancelledCard", "topupApprovedCard"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = id === cardId ? "block" : "none";
+      });
+    }
+
+    function formatNowDate(ts) {
+      const d = ts ? new Date(ts) : new Date();
+      const pad = n => String(n).padStart(2, "0");
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function updateInvoiceCountdown() {
+      if (!activeTopup) return;
+      const left = Math.max(0, activeTopup.expiresAt - Date.now());
       const mins = Math.floor(left / 60000);
       const secs = Math.floor((left % 60000) / 1000);
-      const textEl = document.getElementById("timerText");
-      const rowEl = document.getElementById("timerRow");
-      const paidBtn = document.getElementById("paidBtn");
-
+      const textEl = document.getElementById("invTimerText");
+      const rowEl = document.getElementById("invTimerRow");
       if (textEl) textEl.textContent = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-
       if (left <= 0) {
+        clearInterval(countdownTimer);
         rowEl?.classList.add("expired");
-        if (rowEl) rowEl.innerHTML = `<span>⛔ Вақти 15 дақиқа тамом шуд — пардохт баста аст.</span>`;
-        if (paidBtn) paidBtn.disabled = true;
+        if (rowEl) rowEl.innerHTML = `<span>⛔ Вақти 15 дақиқа тамом шуд.</span>`;
       } else {
         rowEl?.classList.remove("expired");
-        if (paidBtn) paidBtn.disabled = false;
       }
     }
 
-    function startCountdown(targetMs) {
-      expiresAtMs = targetMs || (Date.now() + 15 * 60 * 1000);
+    function startInvoiceCountdown(expiresAt) {
       clearInterval(countdownTimer);
-      updateCountdown();
-      countdownTimer = setInterval(updateCountdown, 1000);
+      updateInvoiceCountdown();
+      countdownTimer = setInterval(updateInvoiceCountdown, 1000);
     }
 
     function pickPayMethod(method) {
       selectedMethod = method;
       document.getElementById("method-alif")?.classList.toggle("active", method === "alif");
       document.getElementById("method-dc")?.classList.toggle("active", method === "dc");
-      const info = PAY_REQUISITES[method] || PAY_REQUISITES.alif;
-      document.getElementById("reqLabel").textContent = info.label;
-      document.getElementById("reqNumber").textContent = info.number;
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
-    function copyReq() {
-      const num = document.getElementById("reqNumber")?.textContent?.trim() || "";
+    function copyInvoiceReq() {
+      const num = document.getElementById("invReqNumber")?.textContent?.trim() || "";
       if (!num) return;
       navigator.clipboard?.writeText?.(num).catch(() => null);
+      const btn = document.getElementById("copyInvBtn");
+      if (btn) {
+        btn.textContent = "Нусха шуд ✓";
+        btn.classList.add("copied");
+        setTimeout(() => { btn.textContent = "Нусха"; btn.classList.remove("copied"); }, 1600);
+      }
       tg?.HapticFeedback?.notificationOccurred?.("success");
-      alert(`Рақам нусха шуд: ${num}`);
     }
 
     function dismissKeyboard() {
       const active = document.activeElement;
-      if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) {
-        active.blur();
-      }
+      if (active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName)) active.blur();
       document.body.classList.remove("keyboard-open");
       document.documentElement.style.setProperty("--kb-height", "0px");
     }
@@ -928,16 +973,11 @@
       dismissKeyboard();
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.getElementById(`tab-${name}`)?.classList.add("active");
-      document.querySelectorAll(".dock button").forEach(b => {
-        b.classList.toggle("active", b.dataset.tab === name);
-      });
+      document.querySelectorAll(".dock button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
       requestAnimationFrame(syncDockOrb);
       if (name === "orders") renderHistory();
       if (name === "stats") renderStats();
-      if (name === "balance") {
-        startCountdown(expiresAtMs > Date.now() ? expiresAtMs : Date.now() + 15 * 60 * 1000);
-        loadUserProfile();
-      }
+      if (name === "balance") loadUserProfile();
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
@@ -947,11 +987,58 @@
       document.getElementById("customAmt").value = val;
     }
 
-    async function payTopup() {
-      if (Date.now() > expiresAtMs) {
-        return alert("Вақти 15 дақиқа тамом шуд. Саҳифаро нав кунед.");
-      }
+    function renderApprovedTopup(data) {
+      clearInterval(countdownTimer);
+      clearInterval(topupPollTimer);
+      const info = PAY_REQUISITES[data.method || selectedMethod] || PAY_REQUISITES.alif;
+      const amt = Number(data.amount || activeTopup?.amount || 0);
+      const num = data.receiptNumber || data.topupId || activeTopup?.topupId || "PP-000000";
+      document.getElementById("okAmtText").textContent = `+${amt.toFixed(2)} TJS`;
+      document.getElementById("rcpNumber").textContent = String(num).startsWith("PP-") ? num : `PP-${num}`;
+      document.getElementById("rcpDate").textContent = formatNowDate(data.approvedAt);
+      document.getElementById("rcpMethod").textContent = info.name;
+      showTopupCard("topupApprovedCard");
+      loadUserProfile();
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+    }
 
+    function renderCancelledTopup(amt) {
+      clearInterval(countdownTimer);
+      clearInterval(topupPollTimer);
+      document.getElementById("cancelAmtText").textContent = `${Number(amt || 0).toFixed(2)} TJS`;
+      showTopupCard("topupCancelledCard");
+    }
+
+    function resetTopupFlow() {
+      clearInterval(countdownTimer);
+      clearInterval(topupPollTimer);
+      activeTopup = null;
+      showTopupCard("topupSelectCard");
+    }
+
+    async function checkTopupStatus(manual = false) {
+      if (!activeTopup?.topupId) return;
+      try {
+        const res = await fetch(`/api/topup-status?topupId=${encodeURIComponent(activeTopup.topupId)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok || !data.topup) return;
+        if (data.topup.status === "approved") {
+          renderApprovedTopup(data.topup);
+        } else if (data.topup.status === "cancelled" || data.topup.status === "rejected") {
+          renderCancelledTopup(data.topup.amount || activeTopup.amount);
+        } else if (manual) {
+          alert("Ҳоло дар интизори тасдиқи бот аст.");
+        }
+      } catch (_) {}
+    }
+
+    function startTopupPolling() {
+      clearInterval(topupPollTimer);
+      topupPollTimer = setInterval(() => checkTopupStatus(false), 3000);
+    }
+
+    async function createTopupInvoice() {
       const user = tg?.initDataUnsafe?.user || {};
       const tgId = user.id || "";
       const username = user.username || "";
@@ -962,6 +1049,9 @@
       if (!tgId) return alert("Аз дохили Telegram кушоед.");
       if (amount < 2) return alert("Ҳадди ақал 2 сомонӣ.");
 
+      const btn = document.getElementById("paidBtn");
+      btn.disabled = true;
+      btn.textContent = "Дар ҳоли эҷод...";
       try {
         const res = await fetch("/api/topup", {
           method: "POST",
@@ -971,19 +1061,43 @@
         const data = await res.json();
         if (!data.ok) return alert(data.error || "Хато");
 
-        if (data.expiresAt) startCountdown(Number(data.expiresAt));
-        document.getElementById("topupHint").textContent =
-          `Дархости #${data.topupId} сабт шуд. Лутфан акси чекро дар ҳамин бот фиристед ва интизор шавед.`;
-        alert("Лутфан акси чекро дар ҳамин бот равон кунед ва интизор шавед.");
+        const expiresAt = Number(data.expiresAt || (Date.now() + 15 * 60 * 1000));
+        activeTopup = { topupId: data.topupId, amount, method: selectedMethod, expiresAt };
+
+        const info = PAY_REQUISITES[selectedMethod] || PAY_REQUISITES.alif;
+        document.getElementById("invMethodTitle").textContent = `Пуркунӣ тавассути ${info.name}`;
+        document.getElementById("invAmount").textContent = `${amount.toFixed(2)} TJS`;
+        document.getElementById("invIdText").textContent = `Дархост № PP-${data.topupId}`;
+        document.getElementById("invReqLabel").textContent = info.label;
+        document.getElementById("invReqNumber").textContent = info.number;
+
+        showTopupCard("topupInvoiceCard");
+        startInvoiceCountdown(expiresAt);
+        startTopupPolling();
         tg?.HapticFeedback?.notificationOccurred?.("success");
       } catch (err) {
         alert(err.message || "Хатои шабака");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Пардохт кардам";
       }
     }
 
-    function openSupport() {
-      tg?.openTelegramLink?.("https://t.me/parnetka");
+    async function cancelTopupInvoice() {
+      if (!activeTopup) return resetTopupFlow();
+      const amt = activeTopup.amount;
+      try {
+        await fetch("/api/topup-cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ topupId: activeTopup.topupId, tgId: tg?.initDataUnsafe?.user?.id || "" }),
+        });
+      } catch (_) {}
+      renderCancelledTopup(amt);
+      tg?.HapticFeedback?.notificationOccurred?.("warning");
     }
+
+    function openSupport() { tg?.openTelegramLink?.("https://t.me/parnetka"); }
 
     function saveHistory(order) {
       const list = JSON.parse(localStorage.getItem("ff_orders") || "[]").filter(x => x.id !== order.id);
@@ -1091,21 +1205,14 @@
       const preview = document.getElementById("playerPreview");
       const nickEl = document.getElementById("previewNick");
       const metaEl = document.getElementById("previewMeta");
-
-      if (uid.length < 5) {
-        preview.classList.remove("show");
-        return;
-      }
+      if (uid.length < 5) { preview.classList.remove("show"); return; }
 
       const cached = JSON.parse(localStorage.getItem("ff_orders") || "[]").find(o => String(o.uid) === uid && o.result?.nickname);
       if (cached) {
         nickEl.textContent = cached.result.nickname;
-        const lvl = cached.result.level || cached.result.Level || "—";
-        const likes = cached.result.likesAfter ?? "—";
-        metaEl.textContent = `LVL ${lvl} · ❤️ ${likes}`;
+        metaEl.textContent = `LVL ${cached.result.level || cached.result.Level || "—"} · ❤️ ${cached.result.likesAfter ?? "—"}`;
         preview.classList.add("show");
       }
-
       try {
         const res = await fetch(`/api/player?uid=${encodeURIComponent(uid)}&server_name=${encodeURIComponent(region)}`, { cache: "no-store" });
         if (!res.ok) return;
@@ -1113,9 +1220,7 @@
         const nick = data.nickname || data.PlayerNickname || data.name;
         if (data.ok && nick) {
           nickEl.textContent = nick;
-          const lvl = data.level ?? data.Level ?? "—";
-          const likes = data.likes ?? data.Likes ?? "—";
-          metaEl.textContent = `LVL ${lvl} · ❤️ ${likes}`;
+          metaEl.textContent = `LVL ${data.level ?? data.Level ?? "—"} · ❤️ ${data.likes ?? data.Likes ?? "—"}`;
           preview.classList.add("show");
         }
       } catch (_) {}
@@ -1125,17 +1230,12 @@
       clearTimeout(lookupTimer);
       lookupTimer = setTimeout(lookupPlayerPreview, 450);
     });
-
     document.getElementById("server_name").addEventListener("change", () => {
       clearTimeout(lookupTimer);
       lookupTimer = setTimeout(lookupPlayerPreview, 150);
     });
-
     document.getElementById("uid").addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        document.getElementById("paymentInfo").focus();
-      }
+      if (e.key === "Enter") { e.preventDefault(); document.getElementById("paymentInfo").focus(); }
     });
 
     document.getElementById("orderForm").addEventListener("submit", async (e) => {
@@ -1176,27 +1276,21 @@
 
     (function fixIosKeyboard() {
       const fields = document.querySelectorAll("input, select, textarea");
-
       const syncViewport = () => {
         if (!window.visualViewport) return;
         const vv = window.visualViewport;
         const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
         const active = document.activeElement;
         const isTyping = active && ["INPUT", "SELECT", "TEXTAREA"].includes(active.tagName);
-        const open = kb > 120 || isTyping;
-        document.body.classList.toggle("keyboard-open", open);
+        document.body.classList.toggle("keyboard-open", kb > 120 || isTyping);
         document.documentElement.style.setProperty("--kb-height", kb > 120 ? `${kb}px` : "0px");
       };
-
       fields.forEach((el) => {
         el.addEventListener("focusin", () => {
           document.body.classList.add("keyboard-open");
           syncViewport();
-          setTimeout(() => {
-            document.getElementById("orderCard")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }, 200);
+          setTimeout(() => document.getElementById("orderCard")?.scrollIntoView({ behavior: "smooth", block: "start" }), 200);
         });
-
         el.addEventListener("focusout", () => {
           setTimeout(() => {
             const active = document.activeElement;
@@ -1209,13 +1303,10 @@
           }, 220);
         });
       });
-
       document.addEventListener("pointerdown", (e) => {
         if (!document.body.classList.contains("keyboard-open")) return;
-        const hit = e.target.closest("input, select, textarea, button, label");
-        if (!hit) dismissKeyboard();
+        if (!e.target.closest("input, select, textarea, button, label")) dismissKeyboard();
       });
-
       window.visualViewport?.addEventListener("resize", syncViewport);
       window.visualViewport?.addEventListener("scroll", syncViewport);
     })();
@@ -1234,7 +1325,6 @@
     }
 
     window.addEventListener("resize", syncDockOrb);
-    startCountdown(Date.now() + 15 * 60 * 1000);
     loadUserProfile();
     setTimeout(syncDockOrb, 60);
   </script>
