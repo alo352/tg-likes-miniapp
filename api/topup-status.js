@@ -1,4 +1,4 @@
-import { db } from "./_firebase.js";
+import { getDb } from "./_firebase.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -11,6 +11,7 @@ export default async function handler(req, res) {
   }
 
   try {
+    const db = getDb();
     const snap = await db.ref(`topups/${topupId}`).get();
     if (!snap.exists()) {
       return res.status(404).json({ ok: false, error: "Topup not found" });
