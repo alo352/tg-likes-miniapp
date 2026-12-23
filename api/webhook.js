@@ -131,6 +131,14 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      if (topup.status === "cancelled") {
+        await callTelegram("sendMessage", {
+          chat_id: msg.chat.id,
+          text: "⛔ Ин дархости пуркунӣ бекор (Отмена) шудааст. Дар Mini App дархости нав кушоед.",
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       if (topup.expiresAt && Date.now() > Number(topup.expiresAt)) {
         await callTelegram("sendMessage", {
           chat_id: msg.chat.id,
@@ -251,6 +259,31 @@ export default async function handler(req, res) {
       }
 
       const topup = snap.val();
+      if (topup.status === "cancelled") {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Корбар дархостро бекор кардааст — пул нагузашт",
+          show_alert: true,
+        });
+        if (chatId && messageId) {
+          const isMedia = Boolean(cq.message?.photo || cq.message?.document);
+          await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            parse_mode: "HTML",
+            [isMedia ? "caption" : "text"]:
+              `⛔ <b>Пул нагузашт (корбар Отмена кард)</b>\n🆔 ID: <code>${targetId}</code>`,
+          });
+        }
+        if (topup.tgId) {
+          await callTelegram("sendMessage", {
+            chat_id: topup.tgId,
+            text: "⛔ Дархости пардохт бекор шуда буд — пул ба балансатон нагузашт.",
+          });
+        }
+        return res.status(200).json({ ok: true });
+      }
+
       if (topup.status === "approved") {
         await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Аллакай тасдиқ шудааст" });
         return res.status(200).json({ ok: true });
