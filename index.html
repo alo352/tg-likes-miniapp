@@ -33,7 +33,7 @@
     }
 
     body {
-      padding-bottom: calc(104px + var(--kb-height));
+      padding-bottom: calc(114px + var(--kb-height));
       transition: padding-bottom 0.2s var(--ease);
     }
 
@@ -425,30 +425,75 @@
     }
     .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
 
+    /* Floating Glassy Dock */
     .dock {
-      position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+      position: fixed;
+      left: 50%;
+      bottom: 12px;
+      transform: translateX(-50%);
       width: min(432px, calc(100% - 20px));
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-      padding: 7px; border-radius: 24px;
-      background: rgba(9, 12, 18, 0.88);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(20px);
-      box-shadow: 0 20px 44px rgba(0,0,0,0.75);
-      transition: transform 0.22s var(--ease), opacity 0.2s ease;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 7px;
+      border-radius: 26px;
+      background: rgba(12, 16, 24, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(22px);
+      box-shadow:
+        0 20px 44px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: transform 0.24s var(--ease), opacity 0.2s ease;
       z-index: 20;
+      overflow: visible;
+    }
+    .dock-orb {
+      position: absolute;
+      top: -18px;
+      left: 0;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, rgba(0, 229, 168, 0.34), rgba(12, 20, 32, 0.96) 70%);
+      border: 1px solid rgba(0, 229, 168, 0.65);
+      box-shadow:
+        0 0 24px rgba(0, 229, 168, 0.42),
+        0 10px 24px rgba(0, 0, 0, 0.65);
+      pointer-events: none;
+      z-index: 1;
+      transform: translate3d(0, 0, 0);
+      transition: transform 0.42s var(--ease);
     }
     .dock button {
-      border: 0; background: transparent; color: var(--muted);
-      padding: 8px 4px; border-radius: 18px;
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      font-size: 10.5px; font-weight: 700; cursor: pointer;
-      transition: all 0.22s var(--ease);
+      position: relative;
+      z-index: 2;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 8px 4px;
+      border-radius: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.35s var(--ease), color 0.25s ease;
+    }
+    .dock button .ico {
+      font-size: 17px;
+      line-height: 1;
+      transition: transform 0.38s var(--ease);
     }
     .dock button.active {
-      background: linear-gradient(135deg, rgba(109, 93, 252, 0.28), rgba(0, 229, 168, 0.14));
-      color: #fff;
+      color: #ffffff;
+      transform: translateY(-13px);
     }
-    .dock .ico { font-size: 16px; line-height: 1; }
+    .dock button.active .ico {
+      transform: scale(1.16);
+      filter: drop-shadow(0 0 10px rgba(0, 229, 168, 0.65));
+    }
 
     body.keyboard-open .dock {
       opacity: 0;
@@ -687,7 +732,8 @@
     </section>
   </main>
 
-  <nav class="dock">
+  <nav class="dock" id="mainDock">
+    <div class="dock-orb" id="dockOrb"></div>
     <button class="active" data-tab="shop" onclick="goTab('shop')"><span class="ico">🏠</span><span>Дӯкон</span></button>
     <button data-tab="balance" onclick="goTab('balance')"><span class="ico">💳</span><span>Баланс</span></button>
     <button data-tab="orders" onclick="goTab('orders')"><span class="ico">🧾</span><span>Фармоиш</span></button>
@@ -716,6 +762,18 @@
     let pollTimer = null;
     let countdownTimer = null;
     let expiresAtMs = Date.now() + 15 * 60 * 1000;
+
+    function syncDockOrb() {
+      const dock = document.getElementById("mainDock");
+      const orb = document.getElementById("dockOrb");
+      const activeBtn = dock?.querySelector("button.active");
+      if (!dock || !orb || !activeBtn) return;
+
+      const dockRect = dock.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      const x = btnRect.left - dockRect.left + (btnRect.width - orb.offsetWidth) / 2;
+      orb.style.transform = `translate3d(${Math.round(x)}px, 0, 0)`;
+    }
 
     function selectPackCard(el) {
       document.querySelectorAll(".pack-card").forEach(c => c.classList.remove("active"));
@@ -798,6 +856,7 @@
       document.querySelectorAll(".dock button").forEach(b => {
         b.classList.toggle("active", b.dataset.tab === name);
       });
+      requestAnimationFrame(syncDockOrb);
       if (name === "orders") renderHistory();
       if (name === "stats") renderStats();
       if (name === "balance") {
@@ -1010,6 +1069,7 @@
             if (!stillTyping) {
               document.body.classList.remove("keyboard-open");
               document.documentElement.style.setProperty("--kb-height", "0px");
+              requestAnimationFrame(syncDockOrb);
             }
           }, 220);
         });
@@ -1038,8 +1098,10 @@
       } catch (_) {}
     }
 
+    window.addEventListener("resize", syncDockOrb);
     startCountdown(Date.now() + 15 * 60 * 1000);
     loadUserProfile();
+    setTimeout(syncDockOrb, 60);
   </script>
 </body>
 </html>
