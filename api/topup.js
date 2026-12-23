@@ -8,7 +8,8 @@ export default async function handler(req, res) {
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const tgId = String(body.tgId || "").trim();
-    const amount = Number(body.amount || 0);
+    const rawAmount = Number(body.amount || 0);
+    const amount = Math.round(rawAmount * 100) / 100;
     const method = String(body.method || "alif").trim().toLowerCase(); // "alif" | "dc"
     const receipt = String(body.receipt || "").trim();
     const fullName = String(body.fullName || body.username || "").trim();
@@ -23,6 +24,8 @@ export default async function handler(req, res) {
     const db = getDb();
     const userRef = db.ref(`users/${tgId}`);
     const snap = await userRef.get();
+    const prevUser = snap.exists() ? (snap.val() || {}) : {};
+
     if (!snap.exists()) {
       await userRef.set({
         tgId,
@@ -37,12 +40,13 @@ export default async function handler(req, res) {
     const topupId = Math.random().toString(16).slice(2, 10);
     const limitsToAdd = Math.floor(amount);
     const now = Date.now();
-    const expiresAt = now + 15 * 60 * 1000; // 15 дақиқа
+    const expiresAt = now + 15 * 60 * 1000;
 
     const methodLabel = method === "dc" ? "Душанбе Сити (DC)" : "Алиф (Alif)";
 
     await db.ref(`topups/${topupId}`).set({
       id: topupId,
+      receiptNumber: `PP-${topupId}`,
       tgId,
       username: body.username || "",
       fullName,
@@ -51,16 +55,15 @@ export default async function handler(req, res) {
       amount,
       limitsToAdd,
       receipt,
-      status: "awaiting_receipt", // интизори чек дар бот
+      status: "awaiting_receipt",
       createdAt: now,
       expiresAt,
     });
 
-    // Барои он ки бот бидонад акси чекро ба кадом дархост часпонад
     await userRef.update({
       lastTopupId: topupId,
-      username: body.username || snap.val()?.username || "",
-      fullName: fullName || snap.val()?.fullName || "",
+      username: body.username || prevUser.username || "",
+      fullName: fullName || prevUser.fullName || "",
     });
 
     const botToken = (process.env.BOT_TOKEN || "").trim();
@@ -90,7 +93,13 @@ export default async function handler(req, res) {
       }).catch(() => null);
     }
 
-    return res.status(200).json({ ok: true, topupId, limitsToAdd, expiresAt });
+    return res.status(200).json({
+      ok: true,
+      topupId,
+      receiptNumber: `PP-${topupId}`,
+      limitsToAdd,
+      expiresAt,
+    });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Server error" });
   }
