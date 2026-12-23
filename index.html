@@ -925,6 +925,19 @@
     let lookupTimer = null;
     let activeTopup = null;
 
+    function getActiveTopupKey() {
+      const tgId = String(tg?.initDataUnsafe?.user?.id || "guest");
+      return `ff_active_topup_${tgId}`;
+    }
+
+    function persistActiveTopup(obj) {
+      if (!obj) {
+        localStorage.removeItem(getActiveTopupKey());
+        return;
+      }
+      localStorage.setItem(getActiveTopupKey(), JSON.stringify(obj));
+    }
+
     function syncDockOrb() {
       const dock = document.getElementById("mainDock");
       const orb = document.getElementById("dockOrb");
@@ -1046,6 +1059,31 @@
       countdownTimer = setInterval(updateInvoiceCountdown, 1000);
     }
 
+    function openInvoiceView(topupObj) {
+      activeTopup = topupObj;
+      persistActiveTopup(topupObj);
+      const info = PAY_REQUISITES[topupObj.method] || PAY_REQUISITES.alif;
+      document.getElementById("invMethodTitle").textContent = `Пуркунӣ тавассути ${info.name}`;
+      document.getElementById("invAmount").textContent = `${Number(topupObj.amount).toFixed(2)} TJS`;
+      document.getElementById("invIdText").textContent = `Дархост № PP-${topupObj.topupId}`;
+      document.getElementById("invReqLabel").textContent = info.label;
+      document.getElementById("invReqNumber").textContent = info.number;
+      showTopupCard("topupInvoiceCard");
+      startInvoiceCountdown(topupObj.expiresAt);
+      startTopupPolling();
+    }
+
+    async function restoreActiveTopup() {
+      const saved = JSON.parse(localStorage.getItem(getActiveTopupKey()) || "null");
+      if (!saved?.topupId) return;
+      if (Date.now() > Number(saved.expiresAt || 0)) {
+        persistActiveTopup(null);
+        return;
+      }
+      openInvoiceView(saved);
+      await checkTopupStatus(false);
+    }
+
     function pickPayMethod(method) {
       selectedMethod = method;
       document.getElementById("method-alif")?.classList.toggle("active", method === "alif");
@@ -1082,7 +1120,10 @@
       if (name === "orders") renderHistory();
       if (name === "receipts") renderReceiptsList();
       if (name === "stats") renderStats();
-      if (name === "balance") loadUserProfile();
+      if (name === "balance") {
+        loadUserProfile();
+        restoreActiveTopup();
+      }
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
@@ -1095,6 +1136,7 @@
     function renderApprovedTopup(data) {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
+      persistActiveTopup(null);
       const info = PAY_REQUISITES[data.method || selectedMethod] || PAY_REQUISITES.alif;
       const amt = Number(data.amount || activeTopup?.amount || 0);
       const num = data.receiptNumber || data.topupId || activeTopup?.topupId || "PP-000000";
@@ -1122,6 +1164,7 @@
     function renderCancelledTopup(amt) {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
+      persistActiveTopup(null);
       document.getElementById("cancelAmtText").textContent = `${Number(amt || 0).toFixed(2)} TJS`;
       showTopupCard("topupCancelledCard");
     }
@@ -1129,6 +1172,7 @@
     function resetTopupFlow() {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
+      persistActiveTopup(null);
       activeTopup = null;
       showTopupCard("topupSelectCard");
     }
@@ -1179,18 +1223,7 @@
         if (!data.ok) return alert(data.error || "Хато");
 
         const expiresAt = Number(data.expiresAt || (Date.now() + 15 * 60 * 1000));
-        activeTopup = { topupId: data.topupId, amount, method: selectedMethod, expiresAt };
-
-        const info = PAY_REQUISITES[selectedMethod] || PAY_REQUISITES.alif;
-        document.getElementById("invMethodTitle").textContent = `Пуркунӣ тавассути ${info.name}`;
-        document.getElementById("invAmount").textContent = `${amount.toFixed(2)} TJS`;
-        document.getElementById("invIdText").textContent = `Дархост № PP-${data.topupId}`;
-        document.getElementById("invReqLabel").textContent = info.label;
-        document.getElementById("invReqNumber").textContent = info.number;
-
-        showTopupCard("topupInvoiceCard");
-        startInvoiceCountdown(expiresAt);
-        startTopupPolling();
+        openInvoiceView({ topupId: data.topupId, amount, method: selectedMethod, expiresAt });
         tg?.HapticFeedback?.notificationOccurred?.("success");
       } catch (err) {
         alert(err.message || "Хатои шабака");
@@ -1444,6 +1477,7 @@
     window.addEventListener("resize", syncDockOrb);
     loadUserProfile();
     renderReceiptsList();
+    restoreActiveTopup();
     setTimeout(syncDockOrb, 60);
   </script>
 </body>
