@@ -66,32 +66,7 @@ export default async function handler(req, res) {
       fullName: fullName || prevUser.fullName || "",
     });
 
-    const botToken = (process.env.BOT_TOKEN || "").trim();
-    const adminChatId = (process.env.ADMIN_CHAT_ID || "").trim();
-
-    if (botToken && adminChatId) {
-      await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: adminChatId,
-          parse_mode: "HTML",
-          text:
-            `⏳ <b>Корбар «Пардохт кардам» пахш кард</b>\n` +
-            `🆔 ID: <code>${topupId}</code>\n` +
-            `👤 Корбар: <b>${fullName || "—"}</b> (<code>${tgId}</code>)\n` +
-            `🏦 Усул: <b>${methodLabel}</b>\n` +
-            `💰 Маблағ: <b>${amount} TJS</b> (+${limitsToAdd} лимит)\n` +
-            `🧾 Чек/эзоҳ: <b>${receipt || "интизори акс дар бот"}</b>`,
-          reply_markup: {
-            inline_keyboard: [[
-              { text: "✅ Тасдиқи баланс", callback_data: `topup_ok:${topupId}` },
-              { text: "❌ Рад", callback_data: `topup_no:${topupId}` },
-            ]],
-          },
-        }),
-      }).catch(() => null);
-    }
+    // Паёми пешакӣ ба админ хомӯш шуд — пас аз чек дар webhook.js 1 дархост меравад.
 
     return res.status(200).json({
       ok: true,
