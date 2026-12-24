@@ -1,6 +1,7 @@
 import { getDb } from "./_firebase.js";
 
 const DAILY_LIKE_QUOTA = 200;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function callTelegram(method, payload) {
   const botToken = (process.env.BOT_TOKEN || "").trim();
@@ -167,7 +168,15 @@ export default async function handler(req, res) {
     let processed = 0;
 
     for (const [id, item] of entries) {
-      if (!item || Number(item.nextRunAt || 0) > now) continue;
+      if (!item) continue;
+
+      // 1) Санҷиши вақти асосӣ (nextRunAt) ё вақти такрорӣ (retryAt)
+      const scheduleAt = Number(item.nextRunAt || 0);
+      const retryAt = Number(item.retryAt || 0);
+      const dueBySchedule = scheduleAt > 0 && scheduleAt <= now;
+      const dueByRetry = retryAt > 0 && retryAt <= now;
+
+      if (!dueBySchedule && !dueByRetry) continue;
 
       const rawLikes = Math.max(
         DAILY_LIKE_QUOTA,
@@ -186,6 +195,7 @@ export default async function handler(req, res) {
           remainingLikes: 0,
           daysLeft: 0,
           percent: 100,
+          retryAt: null,
           status: "completed",
           updatedAt: now,
         });
@@ -196,11 +206,17 @@ export default async function handler(req, res) {
       const resApi = await send200Likes(item.uid, item.server_name);
 
       if (!resApi.ok) {
+        // 2) Ҳангоми хато nextRunAt нигоҳ дошта мешавад, такрор ба retryAt меравад
+        const preservedNextRunAt =
+          Number(item.nextRunAt || 0) ||
+          (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) + DAY_MS : now + DAY_MS);
+
         await db.ref(`autoLikes/${id}`).update({
+          nextRunAt: preservedNextRunAt,
+          retryAt: now + (resApi.retryMs || 6 * 60 * 60 * 1000),
           lastError: resApi.message || "API error",
           lastErrorCode: resApi.errorCode || "api_error",
           lastAttemptAt: now,
-          nextRunAt: now + (resApi.retryMs || 6 * 60 * 60 * 1000),
           updatedAt: now,
         });
 
@@ -217,10 +233,19 @@ export default async function handler(req, res) {
         continue;
       }
 
+      // 3) Ҳангоми муваффақият retryAt тоза ва nextRunAt ба давраи 24-соата мегузарад
+      const baseTime =
+        Number(item.nextRunAt || 0) ||
+        (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) : now);
+      let nextRunAt = baseTime + DAY_MS;
+      if (nextRunAt <= now) {
+        nextRunAt = now + DAY_MS;
+      }
+
       const added = quota;
       const newDelivered = Math.min(totalLikes, prevDelivered + added);
       const newRemaining = Math.max(0, totalLikes - newDelivered);
-      const daysDone = Math.min(daysTotal, Number(item.daysDone || 1) + 1);
+      const daysDone = Math.min(daysTotal, Number(item.daysDone || 0) + 1);
       const daysLeft = Math.ceil(newRemaining / DAILY_LIKE_QUOTA);
       const percent = Math.min(100, Math.round((newDelivered / totalLikes) * 1000) / 10);
       const nextStatus = newRemaining === 0 ? "completed" : "active";
@@ -236,8 +261,9 @@ export default async function handler(req, res) {
         percent,
         lastError: "",
         lastErrorCode: "",
+        retryAt: null,
         lastRunAt: now,
-        nextRunAt: now + 24 * 60 * 60 * 1000,
+        nextRunAt,
         status: nextStatus,
         updatedAt: now,
       });
