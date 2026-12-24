@@ -212,11 +212,151 @@ export default async function handler(req, res) {
     const cq = update.callback_query;
     if (!cq?.data) return res.status(200).json({ ok: true });
 
-    const [action, targetId] = String(cq.data).split(":");
+    const rawData = String(cq.data);
+    const [action, targetId] = rawData.split(":");
     if (!targetId) return res.status(200).json({ ok: true });
 
     const chatId = cq.message?.chat?.id;
     const messageId = cq.message?.message_id;
+    const fromId = String(cq.from?.id || "");
+    const msgChatId = String(chatId || "");
+
+    // 2a) Чекҳои авто-ирсолшуда аз Mini App (receipts/{id})
+    if (action === "approve_rcp" || action === "reject_rcp") {
+      if (adminChatId && msgChatId !== adminChatId && fromId !== adminChatId) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Шумо иҷозати тасдиқи чекро надоред.",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      const rcpRef = db.ref(`receipts/${targetId}`);
+      const snap = await rcpRef.get();
+      if (!snap.exists()) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Чек дар база ёфт нашуд",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      const rcp = snap.val();
+      if (rcp.status !== "pending") {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: `Ин чек аллакай "${rcp.status}" шудааст`,
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      const amount = Number(rcp.amount || 0);
+      const now = Date.now();
+      const isMedia = Boolean(cq.message?.photo || cq.message?.document);
+
+      if (action === "approve_rcp") {
+        await rcpRef.update({
+          status: "approved",
+          approvedAt: now,
+          approvedBy: fromId,
+          updatedAt: now,
+        });
+
+        const userRef = db.ref(`users/${rcp.userId}`);
+        await userRef.transaction((curr) => {
+          const base = curr || { tgId: String(rcp.userId), balanceTjs: 0, limits: 0, createdAt: now };
+          return {
+            ...base,
+            balanceTjs: Math.round((Number(base.balanceTjs || 0) + amount) * 100) / 100,
+            updatedAt: now,
+          };
+        });
+
+        if (rcp.topupId) {
+          await db.ref(`topups/${rcp.topupId}`).update({
+            status: "approved",
+            approvedAt: now,
+            receiptNumber: targetId,
+            updatedAt: now,
+          });
+        }
+
+        if (chatId && messageId) {
+          await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            parse_mode: "HTML",
+            [isMedia ? "caption" : "text"]:
+              `${cq.message?.caption || cq.message?.text || ""}\n\n` +
+              `✅ <b>ТАСДИҚ ШУД</b> (+${amount.toFixed(2)} TJS)`,
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+
+        if (rcp.userId) {
+          await callTelegram("sendMessage", {
+            chat_id: rcp.userId,
+            parse_mode: "HTML",
+            text:
+              `✅ <b>Пардохти шумо тасдиқ шуд!</b>\n` +
+              `💰 Баланс: <b>+${amount.toFixed(2)} TJS</b>\n` +
+              `🆔 Рақам: <code>${targetId}</code>`,
+          });
+        }
+
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Чек тасдиқ шуд ва баланс пур карда шуд",
+        });
+      } else {
+        await rcpRef.update({
+          status: "rejected",
+          rejectedAt: now,
+          rejectedBy: fromId,
+          updatedAt: now,
+        });
+
+        if (rcp.topupId) {
+          await db.ref(`topups/${rcp.topupId}`).update({
+            status: "rejected",
+            rejectedAt: now,
+            updatedAt: now,
+          });
+        }
+
+        if (chatId && messageId) {
+          await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
+            chat_id: chatId,
+            message_id: messageId,
+            parse_mode: "HTML",
+            [isMedia ? "caption" : "text"]:
+              `${cq.message?.caption || cq.message?.text || ""}\n\n❌ <b>РАД ШУД</b>`,
+            reply_markup: { inline_keyboard: [] },
+          });
+        }
+
+        if (rcp.userId) {
+          await callTelegram("sendMessage", {
+            chat_id: rcp.userId,
+            parse_mode: "HTML",
+            text:
+              `❌ <b>Чеки шумо рад карда шуд.</b>\n` +
+              `🆔 Рақам: <code>${targetId}</code>\n` +
+              `Агар савол дошта бошед, бо дастгирӣ тамос гиред: @parnetka`,
+          });
+        }
+
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Чек рад карда шуд",
+        });
+      }
+
+      return res.status(200).json({ ok: true });
+    }
 
     if (action === "topup_no") {
       const topupRef = db.ref(`topups/${targetId}`);
@@ -394,7 +534,7 @@ export default async function handler(req, res) {
 
       const rawLikes = Math.max(DAILY_LIKE_QUOTA, Number(order.likesCount || DAILY_LIKE_QUOTA));
       const daysTotal = Math.ceil(rawLikes / DAILY_LIKE_QUOTA);
-      const totalLikes = daysTotal * DAILY_LIKE_QUOTA; // масалан 500 -> 3 рӯз = 600 лайк
+      const totalLikes = daysTotal * DAILY_LIKE_QUOTA;
       const result = await sendLikesBatch(order, DAILY_LIKE_QUOTA);
       const status = result.ok ? "approved" : "failed";
 
