@@ -206,13 +206,6 @@
     }
     .pack-card.active::before { opacity: 1; }
     .pack-card.active::after { animation: packSweep 1.05s var(--ease); }
-    .pack-card.mega {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: linear-gradient(135deg, rgba(255, 77, 109, 0.16), rgba(109, 93, 252, 0.24), rgba(0, 229, 168, 0.16));
-    }
     .pack-tag {
       position: absolute;
       top: 9px;
@@ -353,6 +346,29 @@
       border: 1px solid var(--border);
       color: var(--text);
     }
+
+    .receipt-drop {
+      border: 1px dashed rgba(0, 229, 168, 0.55);
+      border-radius: 16px;
+      padding: 14px 12px;
+      background: rgba(0, 229, 168, 0.06);
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 10px;
+      transition: transform 0.16s var(--ease), border-color 0.2s ease, background 0.2s ease;
+    }
+    .receipt-drop:active { transform: scale(0.98); }
+    .receipt-drop strong { display: block; font-size: 13.5px; color: #fff; }
+    .receipt-drop small { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; }
+    .receipt-status {
+      font-size: 12px;
+      color: var(--accent-2);
+      text-align: center;
+      margin-bottom: 10px;
+      line-height: 1.45;
+      min-height: 18px;
+    }
+    .receipt-status.err { color: #ff7b93; }
 
     .result-box {
       border-radius: 20px;
@@ -564,7 +580,6 @@
     }
     .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
 
-    /* Floating Glassy Dock (5 tabs) */
     .dock {
       position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
       width: min(444px, calc(100% - 16px));
@@ -812,7 +827,7 @@
 
         <button class="btn" id="paidBtn" type="button" onclick="createTopupInvoice()">Пардохт кардам</button>
         <div id="topupHint" style="font-size:11.5px;color:var(--muted);margin:10px 2px 0;text-align:center;line-height:1.45;">
-          Пас аз пахши «Пардохт кардам», корт ва ҳисобкунаки 15-дақиқаӣ кушода мешавад.
+          Пас аз пахши «Пардохт кардам», корт ва интихоби худкори чек кушода мешавад.
         </div>
       </div>
 
@@ -820,7 +835,7 @@
         <div class="invoice-head">
           <div>
             <div style="font-size:15px;font-weight:900;" id="invMethodTitle">Пуркунӣ тавассути Alif</div>
-            <div style="font-size:11.5px;color:var(--muted);">Интизори тасдиқи бот</div>
+            <div style="font-size:11.5px;color:var(--muted);">Интизори тасдиқи админ</div>
           </div>
           <span class="invoice-badge">⏳ Интизор</span>
         </div>
@@ -842,9 +857,12 @@
           </div>
         </div>
 
-        <div style="font-size:12px;color:var(--accent-2);text-align:center;margin-bottom:10px;line-height:1.45;">
-          Пулро гузаронед ва акси чекро дар бот фиристед. Пас аз тасдиқи шумо дар бот, экран худкор нав мешавад.
+        <input type="file" id="receiptInput" accept="image/*" style="display:none;" />
+        <div class="receipt-drop" id="receiptDropBtn" onclick="document.getElementById('receiptInput').click()">
+          <strong id="receiptDropTitle">📸 Чекро интихоб кунед (худкор ба бот меравад)</strong>
+          <small>JPG / PNG · Ҳангоми интихоб вибро ва ирсоли фаврӣ</small>
         </div>
+        <div class="receipt-status" id="receiptStatus"></div>
 
         <div style="display:grid;gap:8px;">
           <button class="btn-soft" type="button" onclick="checkTopupStatus(true)">Санҷидани ҳолати пардохт</button>
@@ -976,6 +994,7 @@
     let countdownTimer = null;
     let lookupTimer = null;
     let activeTopup = null;
+    let uploadingReceipt = false;
 
     function getActiveTopupKey() {
       const tgId = String(tg?.initDataUnsafe?.user?.id || "guest");
@@ -1127,6 +1146,13 @@
       document.getElementById("invIdText").textContent = `Дархост № PP-${topupObj.topupId}`;
       document.getElementById("invReqLabel").textContent = info.label;
       document.getElementById("invReqNumber").textContent = info.number;
+      const statusEl = document.getElementById("receiptStatus");
+      if (statusEl) {
+        statusEl.classList.remove("err");
+        statusEl.textContent = "";
+      }
+      const titleEl = document.getElementById("receiptDropTitle");
+      if (titleEl) titleEl.textContent = "📸 Чекро интихоб кунед (худкор ба бот меравад)";
       showTopupCard("topupInvoiceCard");
       startInvoiceCountdown(topupObj.expiresAt);
       startTopupPolling();
@@ -1162,6 +1188,67 @@
       }
       tg?.HapticFeedback?.notificationOccurred?.("success");
     }
+
+    (function bindAutoReceiptUpload() {
+      const input = document.getElementById("receiptInput");
+      const statusEl = document.getElementById("receiptStatus");
+      const titleEl = document.getElementById("receiptDropTitle");
+
+      input?.addEventListener("change", async () => {
+        const file = input.files?.[0];
+        if (!file || uploadingReceipt) return;
+
+        uploadingReceipt = true;
+        tg?.HapticFeedback?.impactOccurred?.("medium");
+
+        if (titleEl) titleEl.textContent = "⏳ Чек ба бот равон шуда истодааст...";
+        if (statusEl) {
+          statusEl.classList.remove("err");
+          statusEl.textContent = "Дар ҳоли фиристодан...";
+        }
+
+        try {
+          const amount = activeTopup?.amount || Number(document.getElementById("customAmt")?.value || 0);
+          const method = activeTopup?.method || selectedMethod || "alif";
+          const note = document.getElementById("topupReceipt")?.value.trim() || "";
+
+          const form = new FormData();
+          form.append("receipt", file);
+          form.append("amount", String(amount));
+          form.append("method", String(method));
+          form.append("topupId", String(activeTopup?.topupId || ""));
+          form.append("note", note);
+          form.append("initData", tg?.initData || "");
+
+          const res = await fetch("/api/upload-receipt", {
+            method: "POST",
+            body: form,
+          });
+          const data = await res.json();
+
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || "Чек фиристода нашуд");
+          }
+
+          tg?.HapticFeedback?.notificationOccurred?.("success");
+          if (titleEl) titleEl.textContent = "✅ Чек ба бот рафт (иваз кардан)";
+          if (statusEl) {
+            statusEl.classList.remove("err");
+            statusEl.textContent = `ID: ${data.receiptId}. Пас аз санҷиши админ баланс пур мешавад.`;
+          }
+        } catch (err) {
+          tg?.HapticFeedback?.notificationOccurred?.("error");
+          if (titleEl) titleEl.textContent = "📸 Чекро дубора интихоб кунед";
+          if (statusEl) {
+            statusEl.classList.add("err");
+            statusEl.textContent = `Хато: ${err.message || "ирсол нашуд"}`;
+          }
+        } finally {
+          uploadingReceipt = false;
+          input.value = "";
+        }
+      });
+    })();
 
     function dismissKeyboard() {
       const active = document.activeElement;
@@ -1248,7 +1335,7 @@
         } else if (data.topup.status === "cancelled" || data.topup.status === "rejected") {
           renderCancelledTopup(data.topup.amount || activeTopup.amount);
         } else if (manual) {
-          alert("Ҳоло дар интизори тасдиқи бот аст.");
+          alert("Ҳоло дар интизори тасдиқи админ аст.");
         }
       } catch (_) {}
     }
