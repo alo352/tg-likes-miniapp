@@ -13,6 +13,50 @@ async function callTelegram(method, payload) {
   return r.json().catch(() => null);
 }
 
+function classifyApiError({ status = null, message = "", isNetwork = false }) {
+  const msg = String(message || "").toLowerCase();
+
+  if (
+    status === 429 ||
+    msg.includes("cooldown") ||
+    msg.includes("rate limit") ||
+    msg.includes("too many") ||
+    msg.includes("limit") ||
+    msg.includes("wait") ||
+    msg.includes("daily")
+  ) {
+    return {
+      code: "cooldown",
+      label: status ? `Cooldown / Limit (HTTP ${status})` : "Cooldown / Limit",
+      retryMs: 6 * 60 * 60 * 1000, // 6 соат
+      tgText: "⏳ Кулдаун ё лимити API (баъдтар такрор мешавад)",
+    };
+  }
+
+  if (
+    isNetwork ||
+    msg.includes("timeout") ||
+    msg.includes("aborted") ||
+    msg.includes("fetch failed") ||
+    msg.includes("enotfound") ||
+    msg.includes("econnreset")
+  ) {
+    return {
+      code: "network",
+      label: message ? `Network: ${message}` : "Network / Timeout",
+      retryMs: 30 * 60 * 1000, // 30 дақиқа
+      tgText: "🌐 Хатои шабака ё таймаути API",
+    };
+  }
+
+  return {
+    code: "api_error",
+    label: message || (status ? `API HTTP ${status}` : "API error"),
+    retryMs: 2 * 60 * 60 * 1000, // 2 соат
+    tgText: `⚠️ Хатои API (${message || status || "unknown"})`,
+  };
+}
+
 async function send200Likes(uid, serverName) {
   const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
   const apiKey = (process.env.LIKE_API_KEY || "").trim();
@@ -28,14 +72,26 @@ async function send200Likes(uid, serverName) {
       try {
         const resp = await fetch(url.toString(), {
           headers: apiKey ? { "x-api-key": apiKey } : {},
+          signal: AbortSignal.timeout(15000),
         });
         const data = await resp.json().catch(() => ({}));
-        if (!resp.ok && !data.message && !data.error) {
+        const rawMsg = String(data.message || data.error || "");
+        if (!resp.ok && !rawMsg) {
           data.message = `HTTP ${resp.status}`;
         }
-        return data;
+        return {
+          ...data,
+          __status: resp.status,
+          __ok: resp.ok,
+          __isNetwork: false,
+        };
       } catch (e) {
-        return { message: e.message || "API error" };
+        return {
+          message: e?.message || "API error",
+          __status: null,
+          __ok: false,
+          __isNetwork: true,
+        };
       }
     })
   );
@@ -45,6 +101,9 @@ async function send200Likes(uid, serverName) {
   let likesAfter = null;
   let given = 0;
   let message = "";
+  let lastStatus = null;
+  let anyNetwork = false;
+  let anyFailed = false;
 
   for (const d of results) {
     const nick = d.PlayerNickname || d.nickname || d.name || "";
@@ -57,16 +116,36 @@ async function send200Likes(uid, serverName) {
     if (Number.isFinite(b)) likesBefore = likesBefore === null ? b : Math.min(likesBefore, b);
     if (Number.isFinite(a)) likesAfter = likesAfter === null ? a : Math.max(likesAfter, a);
     if (Number.isFinite(g) && g > 0) given += g;
-    if (d.message || d.error) message = String(d.message || d.error);
+
+    if (d.__isNetwork) anyNetwork = true;
+    if (typeof d.__status === "number") lastStatus = d.__status;
+    if (d.message || d.error || d.__ok === false) {
+      anyFailed = true;
+      message = String(d.message || d.error || `HTTP ${d.__status || "error"}`);
+    }
   }
 
+  const ok =
+    given > 0 || (likesBefore !== null && likesAfter !== null && likesAfter > likesBefore);
+
+  const errorInfo = ok
+    ? null
+    : classifyApiError({
+        status: lastStatus,
+        message: message || (anyFailed ? "API error" : "No likes delivered"),
+        isNetwork: anyNetwork,
+      });
+
   return {
-    ok: given > 0 || (likesBefore !== null && likesAfter !== null && likesAfter > likesBefore),
+    ok,
     nickname,
     likesBefore,
     likesGiven: given,
     likesAfter,
-    message,
+    message: errorInfo ? errorInfo.label : message,
+    errorCode: errorInfo ? errorInfo.code : "",
+    retryMs: errorInfo ? errorInfo.retryMs : 6 * 60 * 60 * 1000,
+    tgErrorText: errorInfo ? errorInfo.tgText : "",
   };
 }
 
@@ -90,8 +169,14 @@ export default async function handler(req, res) {
     for (const [id, item] of entries) {
       if (!item || Number(item.nextRunAt || 0) > now) continue;
 
-      const rawLikes = Math.max(DAILY_LIKE_QUOTA, Number(item.requestedLikes || item.totalLikes || DAILY_LIKE_QUOTA));
-      const daysTotal = Math.max(1, Number(item.daysTotal || Math.ceil(rawLikes / DAILY_LIKE_QUOTA)));
+      const rawLikes = Math.max(
+        DAILY_LIKE_QUOTA,
+        Number(item.requestedLikes || item.totalLikes || DAILY_LIKE_QUOTA)
+      );
+      const daysTotal = Math.max(
+        1,
+        Number(item.daysTotal || Math.ceil(rawLikes / DAILY_LIKE_QUOTA))
+      );
       const totalLikes = Number(item.totalLikes || daysTotal * DAILY_LIKE_QUOTA);
       const prevDelivered = Number(item.deliveredLikes || 0);
       const remaining = Math.max(0, totalLikes - prevDelivered);
@@ -111,13 +196,24 @@ export default async function handler(req, res) {
       const resApi = await send200Likes(item.uid, item.server_name);
 
       if (!resApi.ok) {
-        // Агар API лимит ё кулдаун диҳад, пас аз 6 соат дубора месанҷад
         await db.ref(`autoLikes/${id}`).update({
           lastError: resApi.message || "API error",
+          lastErrorCode: resApi.errorCode || "api_error",
           lastAttemptAt: now,
-          nextRunAt: now + 6 * 60 * 60 * 1000,
+          nextRunAt: now + (resApi.retryMs || 6 * 60 * 60 * 1000),
           updatedAt: now,
         });
+
+        if (item.tgId && resApi.errorCode !== "cooldown") {
+          await callTelegram("sendMessage", {
+            chat_id: item.tgId,
+            parse_mode: "HTML",
+            text:
+              `${resApi.tgErrorText}\n` +
+              `🆔 UID: <code>${item.uid}</code>\n` +
+              `📦 Фармоиш: <code>${id}</code>`,
+          });
+        }
         continue;
       }
 
@@ -139,6 +235,7 @@ export default async function handler(req, res) {
         daysLeft,
         percent,
         lastError: "",
+        lastErrorCode: "",
         lastRunAt: now,
         nextRunAt: now + 24 * 60 * 60 * 1000,
         status: nextStatus,
