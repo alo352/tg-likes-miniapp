@@ -29,7 +29,7 @@ function classifyApiError({ status = null, message = "", isNetwork = false }) {
     return {
       code: "cooldown",
       label: status ? `Cooldown / Limit (HTTP ${status})` : "Cooldown / Limit",
-      retryMs: 6 * 60 * 60 * 1000, // 6 соат
+      retryMs: 6 * 60 * 60 * 1000,
       tgText: "⏳ Кулдаун ё лимити API (баъдтар такрор мешавад)",
     };
   }
@@ -45,7 +45,7 @@ function classifyApiError({ status = null, message = "", isNetwork = false }) {
     return {
       code: "network",
       label: message ? `Network: ${message}` : "Network / Timeout",
-      retryMs: 30 * 60 * 1000, // 30 дақиқа
+      retryMs: 30 * 60 * 1000,
       tgText: "🌐 Хатои шабака ё таймаути API",
     };
   }
@@ -53,7 +53,7 @@ function classifyApiError({ status = null, message = "", isNetwork = false }) {
   return {
     code: "api_error",
     label: message || (status ? `API HTTP ${status}` : "API error"),
-    retryMs: 2 * 60 * 60 * 1000, // 2 соат
+    retryMs: 2 * 60 * 60 * 1000,
     tgText: `⚠️ Хатои API (${message || status || "unknown"})`,
   };
 }
@@ -61,7 +61,7 @@ function classifyApiError({ status = null, message = "", isNetwork = false }) {
 async function send200Likes(uid, serverName) {
   const baseUrl = (process.env.LIKE_API_URL || "https://api.freefirelike.com/like").trim();
   const apiKey = (process.env.LIKE_API_KEY || "").trim();
-  const batches = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 2)); // 2 x 100 = 200
+  const batches = Math.max(1, Number(process.env.MAX_LIKE_BATCHES || 2));
 
   const results = await Promise.all(
     Array.from({ length: batches }, async () => {
@@ -150,6 +150,130 @@ async function send200Likes(uid, serverName) {
   };
 }
 
+async function processOrder(db, id, item, now) {
+  const rawLikes = Math.max(
+    DAILY_LIKE_QUOTA,
+    Number(item.requestedLikes || item.totalLikes || DAILY_LIKE_QUOTA)
+  );
+  const daysTotal = Math.max(
+    1,
+    Number(item.daysTotal || Math.ceil(rawLikes / DAILY_LIKE_QUOTA))
+  );
+  const totalLikes = Number(item.totalLikes || daysTotal * DAILY_LIKE_QUOTA);
+  const prevDelivered = Number(item.deliveredLikes || 0);
+  const remaining = Math.max(0, totalLikes - prevDelivered);
+
+  if (remaining <= 0) {
+    await db.ref(`autoLikes/${id}`).update({
+      remainingLikes: 0,
+      daysLeft: 0,
+      percent: 100,
+      retryAt: null,
+      status: "completed",
+      updatedAt: now,
+    });
+    return false;
+  }
+
+  const quota = Math.min(DAILY_LIKE_QUOTA, remaining);
+  const resApi = await send200Likes(item.uid, item.server_name);
+
+  if (!resApi.ok) {
+    const preservedNextRunAt =
+      Number(item.nextRunAt || 0) ||
+      (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) + DAY_MS : now + DAY_MS);
+
+    await db.ref(`autoLikes/${id}`).update({
+      nextRunAt: preservedNextRunAt,
+      retryAt: now + (resApi.retryMs || 6 * 60 * 60 * 1000),
+      lastError: resApi.message || "API error",
+      lastErrorCode: resApi.errorCode || "api_error",
+      lastAttemptAt: now,
+      updatedAt: now,
+    });
+
+    if (item.tgId && resApi.errorCode !== "cooldown") {
+      await callTelegram("sendMessage", {
+        chat_id: item.tgId,
+        parse_mode: "HTML",
+        text:
+          `${resApi.tgErrorText}\n` +
+          `🆔 UID: <code>${item.uid}</code>\n` +
+          `📦 Фармоиш: <code>${id}</code>`,
+      });
+    }
+    return false;
+  }
+
+  const baseTime =
+    Number(item.nextRunAt || 0) ||
+    (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) : now);
+  let nextRunAt = baseTime + DAY_MS;
+  if (nextRunAt <= now) {
+    nextRunAt = now + DAY_MS;
+  }
+
+  const added = quota;
+  const newDelivered = Math.min(totalLikes, prevDelivered + added);
+  const newRemaining = Math.max(0, totalLikes - newDelivered);
+  const daysDone = Math.min(daysTotal, Number(item.daysDone || 0) + 1);
+  const daysLeft = Math.ceil(newRemaining / DAILY_LIKE_QUOTA);
+  const percent = Math.min(100, Math.round((newDelivered / totalLikes) * 1000) / 10);
+  const nextStatus = newRemaining === 0 ? "completed" : "active";
+
+  await db.ref(`autoLikes/${id}`).update({
+    nickname: resApi.nickname || item.nickname || "",
+    totalLikes,
+    deliveredLikes: newDelivered,
+    remainingLikes: newRemaining,
+    daysTotal,
+    daysDone,
+    daysLeft,
+    percent,
+    lastError: "",
+    lastErrorCode: "",
+    retryAt: null,
+    lastRunAt: now,
+    nextRunAt,
+    status: nextStatus,
+    updatedAt: now,
+  });
+
+  await db.ref(`orders/${id}`).update({
+    autoLike: {
+      requestedLikes: rawLikes,
+      totalLikes,
+      deliveredLikes: newDelivered,
+      remainingLikes: newRemaining,
+      daysTotal,
+      daysDone,
+      daysLeft,
+      percent,
+      status: nextStatus,
+    },
+    updatedAt: now,
+  });
+
+  if (item.tgId) {
+    await callTelegram("sendMessage", {
+      chat_id: item.tgId,
+      parse_mode: "HTML",
+      text:
+        `⚡ <b>Авто-лайк (рӯзи ${daysDone}/${daysTotal})</b>\n` +
+        `🆔 UID: <code>${item.uid}</code>\n` +
+        `👤 Номи аккаунт: <b>${resApi.nickname || item.nickname || "—"}</b>\n` +
+        `📊 Пеш аз лайк: <b>${resApi.likesBefore ?? "—"}</b>\n` +
+        `✅ Имрӯз рафт: <b>+${resApi.likesGiven || added}</b>\n` +
+        `📈 Ҳозира шуд: <b>${resApi.likesAfter ?? "—"}</b>\n` +
+        `📦 Ҷамъ: <b>${newDelivered} / ${totalLikes}</b> (${percent}%)\n` +
+        `⏳ Рӯзҳои боқимонда: <b>${daysLeft} рӯз</b>` +
+        (nextStatus === "completed" ? `\n🎉 <b>Баста пурра ба анҷом расид!</b>` : ""),
+    });
+  }
+
+  return true;
+}
+
 export default async function handler(req, res) {
   const secret = (process.env.CRON_SECRET || "").trim();
   if (secret && req.headers.authorization !== `Bearer ${secret}`) {
@@ -160,150 +284,49 @@ export default async function handler(req, res) {
     const db = getDb();
     const snap = await db.ref("autoLikes").orderByChild("status").equalTo("active").get();
     if (!snap.exists()) {
-      return res.status(200).json({ ok: true, processed: 0 });
+      return res.status(200).json({ ok: true, processed: 0, queued: 0 });
     }
 
     const now = Date.now();
-    const entries = Object.entries(snap.val() || {});
-    let processed = 0;
+    const maxPerRun = Math.max(1, Number(process.env.CRON_MAX_PER_RUN || 25));
+    const concurrency = Math.max(1, Number(process.env.CRON_CONCURRENCY || 6));
 
-    for (const [id, item] of entries) {
+    const due = [];
+    for (const [id, item] of Object.entries(snap.val() || {})) {
       if (!item) continue;
-
-      // 1) Санҷиши вақти асосӣ (nextRunAt) ё вақти такрорӣ (retryAt)
       const scheduleAt = Number(item.nextRunAt || 0);
       const retryAt = Number(item.retryAt || 0);
       const dueBySchedule = scheduleAt > 0 && scheduleAt <= now;
       const dueByRetry = retryAt > 0 && retryAt <= now;
-
       if (!dueBySchedule && !dueByRetry) continue;
 
-      const rawLikes = Math.max(
-        DAILY_LIKE_QUOTA,
-        Number(item.requestedLikes || item.totalLikes || DAILY_LIKE_QUOTA)
-      );
-      const daysTotal = Math.max(
-        1,
-        Number(item.daysTotal || Math.ceil(rawLikes / DAILY_LIKE_QUOTA))
-      );
-      const totalLikes = Number(item.totalLikes || daysTotal * DAILY_LIKE_QUOTA);
-      const prevDelivered = Number(item.deliveredLikes || 0);
-      const remaining = Math.max(0, totalLikes - prevDelivered);
+      const sortTime =
+        dueBySchedule && dueByRetry
+          ? Math.min(scheduleAt, retryAt)
+          : dueByRetry
+          ? retryAt
+          : scheduleAt;
 
-      if (remaining <= 0) {
-        await db.ref(`autoLikes/${id}`).update({
-          remainingLikes: 0,
-          daysLeft: 0,
-          percent: 100,
-          retryAt: null,
-          status: "completed",
-          updatedAt: now,
-        });
-        continue;
-      }
-
-      const quota = Math.min(DAILY_LIKE_QUOTA, remaining);
-      const resApi = await send200Likes(item.uid, item.server_name);
-
-      if (!resApi.ok) {
-        // 2) Ҳангоми хато nextRunAt нигоҳ дошта мешавад, такрор ба retryAt меравад
-        const preservedNextRunAt =
-          Number(item.nextRunAt || 0) ||
-          (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) + DAY_MS : now + DAY_MS);
-
-        await db.ref(`autoLikes/${id}`).update({
-          nextRunAt: preservedNextRunAt,
-          retryAt: now + (resApi.retryMs || 6 * 60 * 60 * 1000),
-          lastError: resApi.message || "API error",
-          lastErrorCode: resApi.errorCode || "api_error",
-          lastAttemptAt: now,
-          updatedAt: now,
-        });
-
-        if (item.tgId && resApi.errorCode !== "cooldown") {
-          await callTelegram("sendMessage", {
-            chat_id: item.tgId,
-            parse_mode: "HTML",
-            text:
-              `${resApi.tgErrorText}\n` +
-              `🆔 UID: <code>${item.uid}</code>\n` +
-              `📦 Фармоиш: <code>${id}</code>`,
-          });
-        }
-        continue;
-      }
-
-      // 3) Ҳангоми муваффақият retryAt тоза ва nextRunAt ба давраи 24-соата мегузарад
-      const baseTime =
-        Number(item.nextRunAt || 0) ||
-        (Number(item.lastRunAt || 0) ? Number(item.lastRunAt) : now);
-      let nextRunAt = baseTime + DAY_MS;
-      if (nextRunAt <= now) {
-        nextRunAt = now + DAY_MS;
-      }
-
-      const added = quota;
-      const newDelivered = Math.min(totalLikes, prevDelivered + added);
-      const newRemaining = Math.max(0, totalLikes - newDelivered);
-      const daysDone = Math.min(daysTotal, Number(item.daysDone || 0) + 1);
-      const daysLeft = Math.ceil(newRemaining / DAILY_LIKE_QUOTA);
-      const percent = Math.min(100, Math.round((newDelivered / totalLikes) * 1000) / 10);
-      const nextStatus = newRemaining === 0 ? "completed" : "active";
-
-      await db.ref(`autoLikes/${id}`).update({
-        nickname: resApi.nickname || item.nickname || "",
-        totalLikes,
-        deliveredLikes: newDelivered,
-        remainingLikes: newRemaining,
-        daysTotal,
-        daysDone,
-        daysLeft,
-        percent,
-        lastError: "",
-        lastErrorCode: "",
-        retryAt: null,
-        lastRunAt: now,
-        nextRunAt,
-        status: nextStatus,
-        updatedAt: now,
-      });
-
-      await db.ref(`orders/${id}`).update({
-        autoLike: {
-          requestedLikes: rawLikes,
-          totalLikes,
-          deliveredLikes: newDelivered,
-          remainingLikes: newRemaining,
-          daysTotal,
-          daysDone,
-          daysLeft,
-          percent,
-          status: nextStatus,
-        },
-        updatedAt: now,
-      });
-
-      if (item.tgId) {
-        await callTelegram("sendMessage", {
-          chat_id: item.tgId,
-          parse_mode: "HTML",
-          text:
-            `⚡ <b>Авто-лайк (рӯзи ${daysDone}/${daysTotal})</b>\n` +
-            `🆔 UID: <code>${item.uid}</code>\n` +
-            `👤 Номи аккаунт: <b>${resApi.nickname || item.nickname || "—"}</b>\n` +
-            `📊 Пеш аз лайк: <b>${resApi.likesBefore ?? "—"}</b>\n` +
-            `✅ Имрӯз рафт: <b>+${resApi.likesGiven || added}</b>\n` +
-            `📈 Ҳозира шуд: <b>${resApi.likesAfter ?? "—"}</b>\n` +
-            `📦 Ҷамъ: <b>${newDelivered} / ${totalLikes}</b> (${percent}%)\n` +
-            `⏳ Рӯзҳои боқимонда: <b>${daysLeft} рӯз</b>` +
-            (nextStatus === "completed" ? `\n🎉 <b>Баста пурра ба анҷом расид!</b>` : ""),
-        });
-      }
-
-      processed += 1;
+      due.push({ id, item, sortTime });
     }
 
-    return res.status(200).json({ ok: true, processed });
+    due.sort((a, b) => a.sortTime - b.sortTime);
+    const batch = due.slice(0, maxPerRun);
+
+    let processed = 0;
+    for (let i = 0; i < batch.length; i += concurrency) {
+      const chunk = batch.slice(i, i + concurrency);
+      const results = await Promise.all(
+        chunk.map(({ id, item }) => processOrder(db, id, item, now))
+      );
+      processed += results.filter(Boolean).length;
+    }
+
+    return res.status(200).json({
+      ok: true,
+      processed,
+      queued: Math.max(0, due.length - batch.length),
+    });
   } catch (err) {
     console.error("cron-likes error:", err);
     return res.status(500).json({ ok: false, error: err.message || "Cron error" });
