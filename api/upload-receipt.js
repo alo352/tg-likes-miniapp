@@ -48,6 +48,12 @@ function parseForm(req) {
   });
 }
 
+function readField(fields, key, fallback = "") {
+  const val = fields?.[key];
+  if (Array.isArray(val)) return String(val[0] ?? fallback).trim();
+  return String(val ?? fallback).trim();
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
@@ -61,9 +67,11 @@ export default async function handler(req, res) {
 
   try {
     const { fields, files } = await parseForm(req);
-    const initData = String(fields.initData?.[0] || fields.initData || "");
-    const amount = String(fields.amount?.[0] || fields.amount || "0");
-    const method = String(fields.method?.[0] || fields.method || "card");
+    const initData = readField(fields, "initData");
+    const amount = readField(fields, "amount", "0");
+    const method = readField(fields, "method", "card");
+    const topupId = readField(fields, "topupId");
+    const note = readField(fields, "note");
 
     const tgUser = verifyInitData(initData, botToken);
     if (!tgUser) {
@@ -81,13 +89,23 @@ export default async function handler(req, res) {
 
     await db.ref(`receipts/${receiptId}`).set({
       id: receiptId,
-      userId: tgUser.id,
+      topupId: topupId || null,
+      note: note || "",
+      userId: String(tgUser.id),
       username: tgUser.username || "",
       amount,
       method,
       status: "pending",
       createdAt: now,
     });
+
+    if (topupId) {
+      await db.ref(`topups/${topupId}`).update({
+        lastReceiptId: receiptId,
+        receiptReceivedAt: now,
+        updatedAt: now,
+      }).catch(() => null);
+    }
 
     const buffer = fs.readFileSync(file.filepath);
     const formData = new FormData();
@@ -102,9 +120,11 @@ export default async function handler(req, res) {
       "caption",
       `🧾 <b>Чек (авто-ирсол)</b>\n` +
         `🆔 ID: <code>${receiptId}</code>\n` +
+        (topupId ? `🔗 Дархост: <code>PP-${topupId}</code>\n` : "") +
         `👤 Корбар: <code>${tgUser.id}</code> (@${tgUser.username || "—"})\n` +
         `💳 Усул: <b>${method}</b>\n` +
-        `💰 Маблағ: <b>${amount} сомонӣ</b>`
+        `💰 Маблағ: <b>${amount} сомонӣ</b>` +
+        (note ? `\n📝 Эзоҳ: ${note}` : "")
     );
     formData.append(
       "reply_markup",
@@ -128,7 +148,7 @@ export default async function handler(req, res) {
       return res.status(502).json({ ok: false, error: "Telegram sendPhoto failed" });
     }
 
-    return res.status(200).json({ ok: true, receiptId });
+    return res.status(200).json({ ok: true, receiptId, topupId: topupId || null });
   } catch (err) {
     console.error("upload-receipt error:", err);
     return res.status(500).json({ ok: false, error: err.message || "Upload error" });
