@@ -995,6 +995,7 @@
     let lookupTimer = null;
     let activeTopup = null;
     let uploadingReceipt = false;
+    let lastKnownBalance = null;
 
     function getActiveTopupKey() {
       const tgId = String(tg?.initDataUnsafe?.user?.id || "guest");
@@ -1077,7 +1078,7 @@
       const key = getReceiptsKey();
       const current = JSON.parse(localStorage.getItem(key) || "[]");
       const rawNum = String(item.receiptNumber || item.topupId || "");
-      const receiptNumber = rawNum.startsWith("PP-") ? rawNum : `PP-${rawNum}`;
+      const receiptNumber = rawNum.startsWith("PP-") || rawNum.startsWith("rcp_") ? rawNum : `PP-${rawNum}`;
       const filtered = current.filter(x => x.receiptNumber !== receiptNumber);
 
       filtered.unshift({
@@ -1149,10 +1150,16 @@
       const statusEl = document.getElementById("receiptStatus");
       if (statusEl) {
         statusEl.classList.remove("err");
-        statusEl.textContent = "";
+        statusEl.textContent = topupObj.lastReceiptId
+          ? `Чек фиристода шуд (${topupObj.lastReceiptId}). Интизори тасдиқ.`
+          : "";
       }
       const titleEl = document.getElementById("receiptDropTitle");
-      if (titleEl) titleEl.textContent = "📸 Чекро интихоб кунед (худкор ба бот меравад)";
+      if (titleEl) {
+        titleEl.textContent = topupObj.lastReceiptId
+          ? "✅ Чек ба бот рафт (иваз кардан)"
+          : "📸 Чекро интихоб кунед (худкор ба бот меравад)";
+      }
       showTopupCard("topupInvoiceCard");
       startInvoiceCountdown(topupObj.expiresAt);
       startTopupPolling();
@@ -1230,6 +1237,11 @@
             throw new Error(data.error || "Чек фиристода нашуд");
           }
 
+          if (activeTopup) {
+            activeTopup.lastReceiptId = data.receiptId;
+            persistActiveTopup(activeTopup);
+          }
+
           tg?.HapticFeedback?.notificationOccurred?.("success");
           if (titleEl) titleEl.textContent = "✅ Чек ба бот рафт (иваз кардан)";
           if (statusEl) {
@@ -1282,11 +1294,14 @@
     function renderApprovedTopup(data) {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
+      const prevTopup = activeTopup;
+      activeTopup = null;
       persistActiveTopup(null);
-      const info = PAY_REQUISITES[data.method || selectedMethod] || PAY_REQUISITES.alif;
-      const amt = Number(data.amount || activeTopup?.amount || 0);
-      const num = data.receiptNumber || data.topupId || activeTopup?.topupId || "PP-000000";
-      const receiptNumber = String(num).startsWith("PP-") ? num : `PP-${num}`;
+
+      const info = PAY_REQUISITES[data.method || prevTopup?.method || selectedMethod] || PAY_REQUISITES.alif;
+      const amt = Number(data.amount || prevTopup?.amount || 0);
+      const num = data.receiptNumber || prevTopup?.lastReceiptId || data.topupId || prevTopup?.topupId || "PP-000000";
+      const receiptNumber = String(num);
       const approvedAt = Number(data.approvedAt || Date.now());
 
       document.getElementById("okAmtText").textContent = `+${amt.toFixed(2)} TJS`;
@@ -1295,7 +1310,7 @@
       document.getElementById("rcpMethod").textContent = info.name;
 
       saveReceiptItem({
-        topupId: data.topupId || activeTopup?.topupId || "",
+        topupId: data.topupId || prevTopup?.topupId || "",
         receiptNumber,
         amount: amt,
         method: info.name,
@@ -1310,6 +1325,7 @@
     function renderCancelledTopup(amt) {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
+      activeTopup = null;
       persistActiveTopup(null);
       document.getElementById("cancelAmtText").textContent = `${Number(amt || 0).toFixed(2)} TJS`;
       showTopupCard("topupCancelledCard");
@@ -1342,7 +1358,10 @@
 
     function startTopupPolling() {
       clearInterval(topupPollTimer);
-      topupPollTimer = setInterval(() => checkTopupStatus(false), 3000);
+      topupPollTimer = setInterval(() => {
+        checkTopupStatus(false);
+        loadUserProfile();
+      }, 3000);
     }
 
     async function createTopupInvoice() {
@@ -1620,6 +1639,18 @@
         const bal = Number(data.user.balanceTjs || 0);
         document.getElementById("topBal").textContent = `${bal} TJS`;
         document.getElementById("bigBal").textContent = `${bal} TJS`;
+
+        if (lastKnownBalance !== null && bal > lastKnownBalance && activeTopup) {
+          const diff = Math.round((bal - lastKnownBalance) * 100) / 100;
+          renderApprovedTopup({
+            topupId: activeTopup.topupId,
+            receiptNumber: activeTopup.lastReceiptId || `PP-${activeTopup.topupId}`,
+            amount: diff || activeTopup.amount,
+            method: activeTopup.method,
+            approvedAt: Date.now(),
+          });
+        }
+        lastKnownBalance = bal;
       } catch (_) {}
     }
 
