@@ -22,7 +22,7 @@ export default async function handler(req, res) {
       ok: true,
       topup: {
         topupId,
-        receiptNumber: topup.receiptNumber || `PP-${topupId}`,
+        receiptNumber: topup.receiptNumber || topup.lastReceiptId || `PP-${topupId}`,
         status: topup.status || "pending",
         amount: Number(topup.amount || 0),
         method: topup.method || "alif",
