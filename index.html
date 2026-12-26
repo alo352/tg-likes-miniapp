@@ -38,7 +38,7 @@
       transition: padding-bottom 0.2s var(--ease);
     }
 
-    /* 3D AMOLED Splash Screen (~8s) */
+    /* 3D AMOLED Splash Screen: Eye ~5.2s + Welcome ~2s */
     .splash-3d {
       position: fixed;
       inset: 0;
@@ -47,7 +47,7 @@
       display: grid;
       place-items: center;
       overflow: hidden;
-      transition: opacity 0.75s var(--ease), visibility 0.75s var(--ease);
+      transition: opacity 0.65s var(--ease), visibility 0.65s var(--ease);
     }
     .splash-3d.done {
       opacity: 0;
@@ -78,7 +78,7 @@
       justify-content: center;
       gap: 22px;
       transform-style: preserve-3d;
-      animation: eyeLook3D 2.25s var(--ease) forwards;
+      animation: eyeLook3D 5.2s var(--ease) forwards;
     }
     .pupil {
       width: 34px;
@@ -88,14 +88,14 @@
       box-shadow:
         0 0 18px #ffffff,
         0 0 36px rgba(0, 229, 168, 0.75);
-      animation: pupilScan 2.25s var(--ease) forwards;
+      animation: pupilScan 5.2s var(--ease) forwards;
     }
     .splash-welcome {
       position: absolute;
       text-align: center;
       opacity: 0;
       transform: translate3d(0, 18px, -40px) scale(0.94);
-      transition: opacity 0.65s var(--ease), transform 0.75s var(--ease);
+      transition: opacity 0.45s var(--ease), transform 0.55s var(--ease);
     }
     .splash-welcome.show {
       opacity: 1;
@@ -119,20 +119,24 @@
     }
     @keyframes eyeLook3D {
       0%   { opacity: 0; transform: scale(0.72) rotateY(0deg); }
-      14%  { opacity: 1; transform: scale(1) rotateY(0deg); }
-      34%  { transform: scale(1.02) rotateY(-22deg); }
-      52%  { transform: scaleY(0.08) rotateY(0deg); }
-      60%  { transform: scale(1.02) rotateY(22deg); }
-      80%  { transform: scale(1) rotateY(6deg); }
+      8%   { opacity: 1; transform: scale(1) rotateY(0deg); }
+      20%  { transform: scale(1.02) rotateY(-22deg); }
+      32%  { transform: scaleY(0.08) rotateY(0deg); }
+      44%  { transform: scale(1.02) rotateY(22deg); }
+      62%  { transform: scale(1.03) rotateY(-14deg); }
+      76%  { transform: scaleY(0.08) rotateY(0deg); }
+      88%  { transform: scale(1) rotateY(8deg); }
       100% { opacity: 0; transform: scale(0.84) rotateY(0deg); }
     }
     @keyframes pupilScan {
-      0%, 14% { transform: translateX(0); }
-      34%      { transform: translateX(-26px); }
-      52%      { transform: translateX(0) scaleY(0.1); }
-      60%      { transform: translateX(26px); }
-      82%      { transform: translateX(0) scaleY(1); }
-      100%     { transform: scale(0.4); }
+      0%, 8% { transform: translateX(0); }
+      20%    { transform: translateX(-26px); }
+      32%    { transform: translateX(0) scaleY(0.1); }
+      44%    { transform: translateX(26px); }
+      62%    { transform: translateX(-18px) scaleY(1); }
+      76%    { transform: translateX(0) scaleY(0.1); }
+      88%    { transform: translateX(12px) scaleY(1); }
+      100%   { transform: scale(0.4); }
     }
 
     .ambient {
@@ -1593,12 +1597,12 @@
 
       setTimeout(() => {
         welcome.classList.add("show");
-      }, 1900);
+      }, 5000);
 
       setTimeout(() => {
         splash.classList.add("done");
-        setTimeout(() => splash.remove(), 750);
-      }, 8100);
+        setTimeout(() => splash.remove(), 650);
+      }, 7100);
     })();
 
     window.addEventListener("resize", syncDockOrb);
