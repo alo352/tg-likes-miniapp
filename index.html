@@ -38,7 +38,7 @@
       transition: padding-bottom 0.2s var(--ease);
     }
 
-    /* 3D AMOLED Splash Screen (4s+) */
+    /* 3D AMOLED Splash Screen (~8s) */
     .splash-3d {
       position: fixed;
       inset: 0;
@@ -47,7 +47,7 @@
       display: grid;
       place-items: center;
       overflow: hidden;
-      transition: opacity 0.65s var(--ease), visibility 0.65s var(--ease);
+      transition: opacity 0.75s var(--ease), visibility 0.75s var(--ease);
     }
     .splash-3d.done {
       opacity: 0;
@@ -95,7 +95,7 @@
       text-align: center;
       opacity: 0;
       transform: translate3d(0, 18px, -40px) scale(0.94);
-      transition: opacity 0.6s var(--ease), transform 0.7s var(--ease);
+      transition: opacity 0.65s var(--ease), transform 0.75s var(--ease);
     }
     .splash-welcome.show {
       opacity: 1;
@@ -1597,8 +1597,8 @@
 
       setTimeout(() => {
         splash.classList.add("done");
-        setTimeout(() => splash.remove(), 650);
-      }, 4100);
+        setTimeout(() => splash.remove(), 750);
+      }, 8100);
     })();
 
     window.addEventListener("resize", syncDockOrb);
