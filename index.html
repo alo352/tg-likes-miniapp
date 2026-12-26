@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>FF LIKE SHOP — 3D AMOLED Pro</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <style>
     :root {
       --bg: #000000;
@@ -97,18 +96,6 @@
     .auth-err.show { display: block; }
     .auth-divider { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 11px; color: var(--muted); }
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
-    .btn-google-3d {
-      width: 100%; border: 1.5px solid transparent; border-radius: 16px; padding: 13px 14px;
-      font-size: 13.5px; font-weight: 900; cursor: pointer;
-      background:
-        linear-gradient(180deg, #ffffff 0%, #eaf0f8 100%) padding-box,
-        linear-gradient(90deg, #4285f4, #ea4335, #fbbc05, #34a853) border-box;
-      color: #0f172a;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), 0 3px 0 #94a3b8;
-      display: flex; align-items: center; justify-content: center; gap: 10px;
-      margin-bottom: 10px;
-    }
-    .btn-google-3d:active { transform: translateY(2px) scale(0.98); }
     .btn-tg-quick {
       width: 100%; border: 1px solid var(--border); border-radius: 16px; padding: 13px;
       font-size: 13.5px; font-weight: 900; cursor: pointer; background: #ffffff; color: #0f172a;
@@ -470,6 +457,22 @@
       box-shadow: 0 22px 44px rgba(37, 99, 235, 0.42), inset 0 1px 0 rgba(255,255,255,0.32);
       position: relative; overflow: hidden;
     }
+    .bal-hero-top {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+      position: relative; z-index: 1;
+    }
+    .logout-btn {
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(0, 0, 0, 0.28);
+      color: #ffffff;
+      border-radius: 12px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .logout-btn:active { transform: scale(0.95); }
     .bal-hero::after {
       content: ""; position: absolute; width: 190px; height: 190px; right: -50px; top: -60px; border-radius: 50%;
       background: radial-gradient(circle, rgba(255,255,255,0.3), transparent 70%);
@@ -587,32 +590,15 @@
 
       <form id="authForm">
         <div class="field">
-          <label for="authUser">Номи корбар ё Gmail</label>
-          <input id="authUser" placeholder="username ё example@gmail.com" required />
+          <label for="authUser">Email</label>
+          <input id="authUser" type="email" placeholder="example@gmail.com" required />
         </div>
         <div class="field">
           <label for="authPass">Парол</label>
           <input id="authPass" type="password" placeholder="Ҳадди ақал 4 аломат" required />
         </div>
-        <button class="btn" id="authSubmitBtn" type="submit">Бақайдгирӣ</button>
+        <button class="btn" id="authSubmitBtn" type="submit">Регистрация</button>
       </form>
-
-      <div class="auth-divider">Ё</div>
-
-      <button class="btn-google-3d" type="button" onclick="googleAuth()">
-        <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
-          <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
-          <path fill="#FF3D00" d="m6.306 14.691 6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
-          <path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>
-          <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
-        </svg>
-        <span>Continue with Google</span>
-      </button>
-
-      <button class="btn-tg-quick" type="button" onclick="quickTelegramAuth()">
-        <span>✈️</span>
-        <span>Даромадан бо Telegram</span>
-      </button>
     </div>
   </div>
 
@@ -788,8 +774,13 @@
 
     <section id="tab-balance" class="view">
       <div class="bal-hero">
-        <div class="lbl">Баланси шумо</div>
-        <div class="val" id="bigBal">0 TJS</div>
+        <div class="bal-hero-top">
+          <div>
+            <div class="lbl">Баланси шумо</div>
+            <div class="val" id="bigBal">0 TJS</div>
+          </div>
+          <button class="logout-btn" id="logoutBtn" type="button" onclick="logoutAccount()">Выход</button>
+        </div>
       </div>
 
       <div class="card" id="topupSelectCard">
@@ -981,82 +972,54 @@
       const id = String(tg?.initDataUnsafe?.user?.id || "guest");
       return `ff_auth_user_${id}`;
     }
+    function getAccountsKey() {
+      return "ff_auth_accounts_v1";
+    }
     function switchAuthMode(mode) {
       authMode = mode;
       document.getElementById("tabBtnRegister").classList.toggle("active", mode === "register");
       document.getElementById("tabBtnLogin").classList.toggle("active", mode === "login");
-      document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Бақайдгирӣ" : "Даромадан";
+      document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Регистрация" : "Вуруд";
       document.getElementById("authErr").classList.remove("show");
     }
     function unlockApp(profile) {
       localStorage.setItem(getAuthKey(), JSON.stringify(profile));
       document.getElementById("authGate").classList.remove("show");
       document.body.classList.remove("auth-locked");
-      if (profile.username && !document.getElementById("paymentInfo").value) {
-        document.getElementById("paymentInfo").value = profile.username.startsWith("@") ? profile.username : `@${profile.username}`;
-      }
       requestAnimationFrame(syncDockOrb);
     }
-    const GOOGLE_CLIENT_ID = window.GOOGLE_CLIENT_ID || "";
-    function decodeJwtEmail(token) {
-      try {
-        const part = token.split(".")[1];
-        const json = atob(part.replace(/-/g, "+").replace(/_/g, "/"));
-        return JSON.parse(decodeURIComponent(escape(json))).email || "";
-      } catch (_) {
-        return "";
-      }
-    }
-    function googleAuth() {
-      const err = document.getElementById("authErr");
-      const typed = document.getElementById("authUser")?.value.trim() || "";
-      if (window.google?.accounts?.oauth2 && GOOGLE_CLIENT_ID) {
-        const client = window.google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: "openid email profile",
-          callback: async (resp) => {
-            if (!resp?.access_token) {
-              if (err) { err.textContent = "Вуруд бо Google бекор шуд."; err.classList.add("show"); }
-              return;
-            }
-            try {
-              const r = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
-                headers: { Authorization: `Bearer ${resp.access_token}` },
-              });
-              const info = await r.json();
-              const email = info.email || typed || "google_user@gmail.com";
-              unlockApp({ username: email, name: info.name || "", picture: info.picture || "", method: "google" });
-            } catch (_) {
-              unlockApp({ username: typed || "google_user@gmail.com", method: "google" });
-            }
-          },
-        });
-        client.requestAccessToken();
-        return;
-      }
-      // Fallback inside Telegram/WebView when GOOGLE_CLIENT_ID is not set yet
-      const emailInput = typed.includes("@") ? typed : (prompt("Gmail / Email-и Google-и худро ворид кунед:", typed || "") || "").trim();
-      if (!emailInput || !emailInput.includes("@")) {
-        if (err) { err.textContent = "Лутфан Gmail-и дуруст ворид кунед."; err.classList.add("show"); }
-        return;
-      }
-      unlockApp({ username: emailInput, method: "google" });
-    }
-    function quickTelegramAuth() {
-      const u = tg?.initDataUnsafe?.user;
-      unlockApp({ username: u?.username ? `@${u.username}` : (u?.first_name || "tg_user"), method: "telegram" });
+    function logoutAccount() {
+      localStorage.removeItem(getAuthKey());
+      document.getElementById("authPass").value = "";
+      document.getElementById("authErr").classList.remove("show");
+      switchAuthMode("login");
+      document.body.classList.add("auth-locked");
+      document.getElementById("authGate").classList.add("show");
+      tg?.HapticFeedback?.notificationOccurred?.("warning");
     }
     document.getElementById("authForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const username = document.getElementById("authUser").value.trim();
+      const email = document.getElementById("authUser").value.trim().toLowerCase();
       const pass = document.getElementById("authPass").value;
       const err = document.getElementById("authErr");
-      if (username.length < 3 || pass.length < 4) {
-        err.textContent = "Номи корбар (≥3) ва парол (≥4) ворид кунед.";
+      if (!email.includes("@") || pass.length < 4) {
+        err.textContent = "Email-и дуруст ва парол (≥4) ворид кунед.";
         err.classList.add("show");
         return;
       }
-      unlockApp({ username, method: authMode });
+      const accounts = JSON.parse(localStorage.getItem(getAccountsKey()) || "{}");
+      if (authMode === "register") {
+        accounts[email] = { email, pass };
+        localStorage.setItem(getAccountsKey(), JSON.stringify(accounts));
+        unlockApp({ email, method: "register" });
+      } else {
+        if (!accounts[email] || accounts[email].pass !== pass) {
+          err.textContent = "Email ё парол нодуруст аст.";
+          err.classList.add("show");
+          return;
+        }
+        unlockApp({ email, method: "login" });
+      }
     });
 
     function cleanTjs(val) {
@@ -1687,16 +1650,4 @@
     setTimeout(syncDockOrb, 60);
   </script>
 </body>
-</html>"""
-
-
-def write_index_html(output_path: str = "index.html") -> str:
-    """Write the HTML content to disk and return the path."""
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(INDEX_HTML)
-    return output_path
-
-
-if __name__ == "__main__":
-    write_index_html("index.html")
-    print("Saved index.html")
+</html>
