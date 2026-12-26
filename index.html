@@ -94,6 +94,29 @@
       color: #ff6b86; font-size: 12px; font-weight: 700;
     }
     .auth-err.show { display: block; }
+    .forgot-link-wrap { text-align: right; margin-top: -4px; margin-bottom: 12px; }
+    .forgot-link {
+      border: 0; background: transparent; color: var(--cyan);
+      font-size: 12.5px; font-weight: 800; cursor: pointer; padding: 2px 4px;
+    }
+    .forgot-link:hover { text-decoration: underline; }
+    .reset-panel { display: none; }
+    .reset-panel.show { display: block; animation: viewIn 0.25s var(--ease) both; }
+    .reset-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 12px; border-radius: 14px; background: #06090f;
+      border: 1px solid var(--border); margin-bottom: 12px; font-size: 12px;
+    }
+    .reset-email { color: #fff; font-weight: 800; word-break: break-all; }
+    .reset-timer { color: #facc15; font-weight: 900; white-space: nowrap; }
+    .reset-info {
+      font-size: 12px; color: var(--accent-2); background: rgba(0, 229, 168, 0.1);
+      border: 1px solid rgba(0, 229, 168, 0.32); border-radius: 14px;
+      padding: 9px 12px; margin-bottom: 12px; line-height: 1.4;
+    }
+    .reset-new-pass { display: none; margin-top: 8px; }
+    .reset-new-pass.show { display: block; animation: viewIn 0.25s var(--ease) both; }
+
     .auth-divider { display: flex; align-items: center; gap: 10px; margin: 12px 0; font-size: 11px; color: var(--muted); }
     .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: var(--border); }
     .btn-tg-quick {
@@ -597,8 +620,38 @@
           <label for="authPass">Парол</label>
           <input id="authPass" type="password" placeholder="Ҳадди ақал 4 аломат" required />
         </div>
+        <div class="forgot-link-wrap">
+          <button class="forgot-link" type="button" onclick="openForgotPassword()">Забил пароль</button>
+        </div>
         <button class="btn" id="authSubmitBtn" type="submit">Регистрация</button>
       </form>
+
+      <div class="reset-panel" id="resetPanel">
+        <div class="reset-top">
+          <span class="reset-email" id="resetEmailLabel">—</span>
+          <span class="reset-timer" id="resetTimerText">05:00</span>
+        </div>
+        <div class="reset-info" id="resetInfoText">Ба email-и шумо коди 6-рақама равон карда шуд.</div>
+
+        <div class="field">
+          <label for="resetCodeInput">Коди 6-рақама</label>
+          <input id="resetCodeInput" inputmode="numeric" maxlength="6" placeholder="123456" oninput="handleResetCodeInput()" />
+        </div>
+
+        <div class="reset-new-pass" id="resetNewPassBox">
+          <div class="field">
+            <label for="newPass1">Новый Пароль</label>
+            <input id="newPass1" type="password" placeholder="Пароли нав (≥4)" />
+          </div>
+          <div class="field">
+            <label for="newPass2">Новый Пароль (тасдиқ)</label>
+            <input id="newPass2" type="password" placeholder="Пароли навро дубора ворид кунед" />
+          </div>
+          <button class="btn" type="button" onclick="confirmNewPassword()">Сабти пароли нав</button>
+        </div>
+
+        <button class="btn-soft" style="margin-top:10px;" type="button" onclick="backToAuthFromReset()">Бозгашт</button>
+      </div>
     </div>
   </div>
 
@@ -968,6 +1021,9 @@
     }
 
     let authMode = "register";
+    let resetState = null;
+    let resetTimerId = null;
+
     function getAuthKey() {
       const id = String(tg?.initDataUnsafe?.user?.id || "guest");
       return `ff_auth_user_${id}`;
@@ -975,20 +1031,46 @@
     function getAccountsKey() {
       return "ff_auth_accounts_v1";
     }
+    function getBalancesKey() {
+      return "ff_auth_balances_v1";
+    }
+    function applySavedEmailBalance(email) {
+      const balances = JSON.parse(localStorage.getItem(getBalancesKey()) || "{}");
+      if (email && balances[email] !== undefined) {
+        const bal = cleanTjs(balances[email]);
+        document.getElementById("topBal").textContent = `${bal} TJS`;
+        document.getElementById("bigBal").textContent = `${bal} TJS`;
+      }
+    }
     function switchAuthMode(mode) {
       authMode = mode;
+      document.getElementById("resetPanel")?.classList.remove("show");
+      document.getElementById("authForm").style.display = "block";
+      document.querySelector(".auth-tabs").style.display = "grid";
       document.getElementById("tabBtnRegister").classList.toggle("active", mode === "register");
       document.getElementById("tabBtnLogin").classList.toggle("active", mode === "login");
       document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Регистрация" : "Вуруд";
       document.getElementById("authErr").classList.remove("show");
     }
     function unlockApp(profile) {
+      clearInterval(resetTimerId);
+      resetState = null;
       localStorage.setItem(getAuthKey(), JSON.stringify(profile));
       document.getElementById("authGate").classList.remove("show");
       document.body.classList.remove("auth-locked");
+      applySavedEmailBalance(profile.email);
+      loadUserProfile();
       requestAnimationFrame(syncDockOrb);
     }
     function logoutAccount() {
+      const cur = JSON.parse(localStorage.getItem(getAuthKey()) || "null");
+      const curBalText = document.getElementById("bigBal")?.textContent || "";
+      const curBalNum = parseFloat(curBalText);
+      if (cur?.email && Number.isFinite(curBalNum)) {
+        const balances = JSON.parse(localStorage.getItem(getBalancesKey()) || "{}");
+        balances[cur.email] = cleanTjs(curBalNum);
+        localStorage.setItem(getBalancesKey(), JSON.stringify(balances));
+      }
       localStorage.removeItem(getAuthKey());
       document.getElementById("authPass").value = "";
       document.getElementById("authErr").classList.remove("show");
@@ -996,6 +1078,102 @@
       document.body.classList.add("auth-locked");
       document.getElementById("authGate").classList.add("show");
       tg?.HapticFeedback?.notificationOccurred?.("warning");
+    }
+    function openForgotPassword() {
+      const email = document.getElementById("authUser").value.trim().toLowerCase();
+      const err = document.getElementById("authErr");
+      if (!email || !email.includes("@")) {
+        err.textContent = "Аввал Email-и худро ворид кунед.";
+        err.classList.add("show");
+        return;
+      }
+      err.classList.remove("show");
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      resetState = { email, code, expiresAt: Date.now() + 5 * 60 * 1000 };
+
+      document.getElementById("authForm").style.display = "none";
+      document.querySelector(".auth-tabs").style.display = "none";
+      document.getElementById("resetPanel").classList.add("show");
+      document.getElementById("resetEmailLabel").textContent = email;
+      document.getElementById("resetInfoText").textContent = `Ба ${email} код равон карда шуд (коди санҷишӣ: ${code}).`;
+      document.getElementById("resetCodeInput").value = "";
+      document.getElementById("newPass1").value = "";
+      document.getElementById("newPass2").value = "";
+      document.getElementById("resetNewPassBox").classList.remove("show");
+
+      clearInterval(resetTimerId);
+      const tick = () => {
+        if (!resetState) return;
+        const left = Math.max(0, resetState.expiresAt - Date.now());
+        const m = String(Math.floor(left / 60000)).padStart(2, "0");
+        const s = String(Math.floor((left % 60000) / 1000)).padStart(2, "0");
+        document.getElementById("resetTimerText").textContent = `${m}:${s}`;
+        if (left <= 0) clearInterval(resetTimerId);
+      };
+      tick();
+      resetTimerId = setInterval(tick, 1000);
+      document.getElementById("resetCodeInput").focus();
+    }
+    function handleResetCodeInput() {
+      const codeEl = document.getElementById("resetCodeInput");
+      const val = codeEl.value.replace(/\D/g, "").slice(0, 6);
+      codeEl.value = val;
+      const err = document.getElementById("authErr");
+      const box = document.getElementById("resetNewPassBox");
+      if (!resetState || Date.now() > resetState.expiresAt) {
+        err.textContent = "Вақти код тамом шуд. Дубора пахш кунед.";
+        err.classList.add("show");
+        box.classList.remove("show");
+        return;
+      }
+      if (val.length === 6) {
+        if (val === resetState.code) {
+          err.classList.remove("show");
+          box.classList.add("show");
+          document.getElementById("newPass1").focus();
+        } else {
+          err.textContent = "Коди 6-рақама нодуруст аст.";
+          err.classList.add("show");
+          box.classList.remove("show");
+        }
+      } else {
+        err.classList.remove("show");
+        box.classList.remove("show");
+      }
+    }
+    function confirmNewPassword() {
+      const err = document.getElementById("authErr");
+      const p1 = document.getElementById("newPass1").value;
+      const p2 = document.getElementById("newPass2").value;
+      if (!resetState) return;
+      if (p1.length < 4) {
+        err.textContent = "Новый Парол бояд ҳадди ақал 4 аломат бошад.";
+        err.classList.add("show");
+        return;
+      }
+      if (p1 !== p2) {
+        err.textContent = "Паролҳои нав ба ҳам мувофиқ нестанд.";
+        err.classList.add("show");
+        return;
+      }
+      const accounts = JSON.parse(localStorage.getItem(getAccountsKey()) || "{}");
+      accounts[resetState.email] = { email: resetState.email, pass: p1 };
+      localStorage.setItem(getAccountsKey(), JSON.stringify(accounts));
+
+      const email = resetState.email;
+      clearInterval(resetTimerId);
+      resetState = null;
+      switchAuthMode("login");
+      document.getElementById("authUser").value = email;
+      document.getElementById("authPass").value = "";
+      err.classList.remove("show");
+      document.getElementById("authPass").focus();
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+    }
+    function backToAuthFromReset() {
+      clearInterval(resetTimerId);
+      resetState = null;
+      switchAuthMode("login");
     }
     document.getElementById("authForm").addEventListener("submit", (e) => {
       e.preventDefault();
