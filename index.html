@@ -38,16 +38,16 @@
       transition: padding-bottom 0.2s var(--ease);
     }
 
-    /* 3D AMOLED Splash Screen: Eye ~5.2s + Welcome ~2s */
+    /* 3D AMOLED Splash Screen: Eye 3s + Welcome 2s (~5s total) */
     .splash-3d {
       position: fixed;
       inset: 0;
       z-index: 999;
-      background: #000000;
+      background: radial-gradient(circle at 50% 45%, rgba(0, 229, 168, 0.12), #000000 68%);
       display: grid;
       place-items: center;
       overflow: hidden;
-      transition: opacity 0.65s var(--ease), visibility 0.65s var(--ease);
+      transition: opacity 0.55s var(--ease), visibility 0.55s var(--ease);
     }
     .splash-3d.done {
       opacity: 0;
@@ -56,46 +56,71 @@
     }
     .splash-stage {
       position: relative;
-      width: min(340px, 86vw);
-      height: 220px;
+      width: min(350px, 88vw);
+      height: 230px;
       display: grid;
       place-items: center;
-      perspective: 900px;
+      perspective: 950px;
     }
     .eye-shell {
       position: relative;
-      width: 246px;
-      height: 124px;
+      width: 256px;
+      height: 132px;
       border-radius: 999px;
-      border: 2.5px solid rgba(255, 255, 255, 0.92);
+      border: 3px solid #ffffff;
       box-shadow:
-        0 0 28px rgba(255, 255, 255, 0.25),
-        0 0 64px rgba(0, 229, 168, 0.22),
-        inset 0 0 26px rgba(109, 93, 252, 0.22);
-      background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.96) 72%);
+        0 0 24px #ffffff,
+        0 0 56px rgba(0, 229, 168, 0.72),
+        0 0 96px rgba(56, 189, 248, 0.45),
+        inset 0 0 34px rgba(0, 229, 168, 0.35),
+        inset 0 -10px 26px rgba(109, 93, 252, 0.45);
+      background:
+        radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.22), rgba(0, 229, 168, 0.12) 45%, rgba(0, 0, 0, 0.96) 78%);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 22px;
+      gap: 24px;
       transform-style: preserve-3d;
-      animation: eyeLook3D 5.2s var(--ease) forwards;
+      animation: eyeLook3D 3.0s var(--ease) forwards;
+    }
+    .eye-shell::before {
+      content: "";
+      position: absolute;
+      inset: -10px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(0, 229, 168, 0.55);
+      box-shadow: 0 0 32px rgba(0, 229, 168, 0.45);
+      pointer-events: none;
     }
     .pupil {
-      width: 34px;
-      height: 30px;
-      border-radius: 12px;
-      background: #ffffff;
+      position: relative;
+      width: 38px;
+      height: 34px;
+      border-radius: 13px;
+      background: linear-gradient(180deg, #ffffff 0%, #d8fff4 65%, #7ef9d4 100%);
       box-shadow:
-        0 0 18px #ffffff,
-        0 0 36px rgba(0, 229, 168, 0.75);
-      animation: pupilScan 5.2s var(--ease) forwards;
+        0 0 20px #ffffff,
+        0 0 42px #00e5a8,
+        0 0 68px rgba(56, 189, 248, 0.75);
+      animation: pupilScan 3.0s var(--ease) forwards;
+    }
+    .pupil::after {
+      content: "";
+      position: absolute;
+      top: 5px;
+      left: 7px;
+      width: 10px;
+      height: 8px;
+      border-radius: 999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px #ffffff;
     }
     .splash-welcome {
       position: absolute;
       text-align: center;
       opacity: 0;
       transform: translate3d(0, 18px, -40px) scale(0.94);
-      transition: opacity 0.45s var(--ease), transform 0.55s var(--ease);
+      transition: opacity 0.4s var(--ease), transform 0.5s var(--ease);
     }
     .splash-welcome.show {
       opacity: 1;
@@ -107,7 +132,7 @@
       letter-spacing: 3.5px;
       text-transform: uppercase;
       color: var(--accent-2);
-      text-shadow: 0 0 20px rgba(0, 229, 168, 0.55);
+      text-shadow: 0 0 22px rgba(0, 229, 168, 0.85);
     }
     .splash-welcome .uname {
       margin-top: 6px;
@@ -115,28 +140,26 @@
       font-weight: 950;
       letter-spacing: -0.5px;
       color: #ffffff;
-      text-shadow: 0 10px 34px rgba(109, 93, 252, 0.65);
+      text-shadow: 0 0 26px rgba(0, 229, 168, 0.55), 0 10px 34px rgba(109, 93, 252, 0.75);
     }
     @keyframes eyeLook3D {
-      0%   { opacity: 0; transform: scale(0.72) rotateY(0deg); }
-      8%   { opacity: 1; transform: scale(1) rotateY(0deg); }
-      20%  { transform: scale(1.02) rotateY(-22deg); }
-      32%  { transform: scaleY(0.08) rotateY(0deg); }
-      44%  { transform: scale(1.02) rotateY(22deg); }
-      62%  { transform: scale(1.03) rotateY(-14deg); }
-      76%  { transform: scaleY(0.08) rotateY(0deg); }
-      88%  { transform: scale(1) rotateY(8deg); }
+      0%   { opacity: 0; transform: scale(0.75) rotateY(0deg); }
+      12%  { opacity: 1; transform: scale(1.03) rotateY(0deg); }
+      28%  { transform: scale(1.04) rotateY(-24deg); }
+      44%  { transform: scaleY(0.08) rotateY(0deg); }
+      60%  { transform: scale(1.04) rotateY(24deg); }
+      78%  { transform: scaleY(0.08) rotateY(0deg); }
+      88%  { transform: scale(1.02) rotateY(6deg); }
       100% { opacity: 0; transform: scale(0.84) rotateY(0deg); }
     }
     @keyframes pupilScan {
-      0%, 8% { transform: translateX(0); }
-      20%    { transform: translateX(-26px); }
-      32%    { transform: translateX(0) scaleY(0.1); }
-      44%    { transform: translateX(26px); }
-      62%    { transform: translateX(-18px) scaleY(1); }
-      76%    { transform: translateX(0) scaleY(0.1); }
-      88%    { transform: translateX(12px) scaleY(1); }
-      100%   { transform: scale(0.4); }
+      0%, 12% { transform: translateX(0); }
+      28%     { transform: translateX(-28px); }
+      44%     { transform: translateX(0) scaleY(0.1); }
+      60%     { transform: translateX(28px); }
+      78%     { transform: translateX(0) scaleY(0.1); }
+      88%     { transform: translateX(8px) scaleY(1); }
+      100%    { transform: scale(0.45); }
     }
 
     .ambient {
@@ -1597,12 +1620,12 @@
 
       setTimeout(() => {
         welcome.classList.add("show");
-      }, 5000);
+      }, 2950);
 
       setTimeout(() => {
         splash.classList.add("done");
-        setTimeout(() => splash.remove(), 650);
-      }, 7100);
+        setTimeout(() => splash.remove(), 550);
+      }, 4950);
     })();
 
     window.addEventListener("resize", syncDockOrb);
