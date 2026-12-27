@@ -94,6 +94,111 @@
       color: #ff6b86; font-size: 12px; font-weight: 700;
     }
     .auth-err.show { display: block; }
+    .field-check {
+      position: relative;
+    }
+    .field-check.valid input {
+      border-color: rgba(0, 229, 168, 0.72);
+      box-shadow: 0 0 0 2px rgba(0, 229, 168, 0.16), inset 0 2px 6px rgba(0, 0, 0, 0.65);
+    }
+    .field-check::after {
+      content: "✓";
+      position: absolute;
+      right: 12px;
+      top: 38px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 900;
+      color: #04120d;
+      background: var(--accent-2);
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.2s var(--ease), transform 0.25s var(--ease);
+      pointer-events: none;
+    }
+    .field-check.valid::after {
+      opacity: 1;
+      transform: scale(1);
+    }
+    .dodgy-wrap {
+      position: relative;
+      height: 54px;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dodgy-btn {
+      width: 100%;
+      transition: transform 0.24s var(--ease), background 0.25s ease, box-shadow 0.25s ease, width 0.24s var(--ease);
+    }
+    .dodgy-btn.dodging {
+      width: auto;
+      min-width: 118px;
+      padding: 12px 18px;
+      background: linear-gradient(135deg, #1e293b, #0f172a);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.7);
+    }
+    .dodgy-btn.ready {
+      background: linear-gradient(95deg, #2563eb, #38bdf8);
+      box-shadow: 0 14px 30px rgba(37, 99, 235, 0.52);
+    }
+    .dodgy-btn.loading {
+      width: 54px;
+      min-width: 54px;
+      padding: 0;
+      height: 54px;
+      border-radius: 50%;
+      color: transparent;
+      position: relative;
+    }
+    .dodgy-btn.loading::after {
+      content: "";
+      position: absolute;
+      inset: 12px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.25);
+      border-top-color: #ffffff;
+      animation: dodgySpin 0.75s linear infinite;
+    }
+    .dodgy-btn.done {
+      background: linear-gradient(95deg, #10b981, #00e5a8);
+      color: #04120d;
+    }
+    @keyframes dodgySpin {
+      to { transform: rotate(360deg); }
+    }
+    .dodgy-progress {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      padding: 0 2px;
+    }
+    .dodgy-bars {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+    }
+    .dodgy-bar {
+      width: 18px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      transition: background 0.25s ease, width 0.25s ease;
+    }
+    .dodgy-bar.on {
+      width: 24px;
+      background: var(--cyan);
+    }
+
     .forgot-link-wrap { text-align: right; margin-top: -4px; margin-bottom: 12px; }
     .forgot-link {
       border: 0; background: transparent; color: var(--cyan);
@@ -612,18 +717,27 @@
       <div class="auth-err" id="authErr"></div>
 
       <form id="authForm">
-        <div class="field">
+        <div class="field field-check" id="emailFieldWrap">
           <label for="authUser">Email</label>
-          <input id="authUser" type="email" placeholder="example@gmail.com" required />
+          <input id="authUser" type="email" placeholder="example@gmail.com" required oninput="updateDodgyState()" />
         </div>
-        <div class="field">
+        <div class="field field-check" id="passFieldWrap">
           <label for="authPass">Парол</label>
-          <input id="authPass" type="password" placeholder="Ҳадди ақал 4 аломат" required />
+          <input id="authPass" type="password" placeholder="Ҳадди ақал 4 аломат" required oninput="updateDodgyState()" />
         </div>
         <div class="forgot-link-wrap">
           <button class="forgot-link" type="button" onclick="openForgotPassword()">Забил пароль</button>
         </div>
-        <button class="btn" id="authSubmitBtn" type="submit">Регистрация</button>
+        <div class="dodgy-wrap" id="dodgyWrap">
+          <button class="btn dodgy-btn" id="authSubmitBtn" type="submit">Регистрация</button>
+        </div>
+        <div class="dodgy-progress">
+          <div class="dodgy-bars">
+            <span class="dodgy-bar" id="dodgyBar1"></span>
+            <span class="dodgy-bar" id="dodgyBar2"></span>
+          </div>
+          <span id="dodgyStatusText">0 / 2 · Формаро пур кунед.</span>
+        </div>
       </form>
 
       <div class="reset-panel" id="resetPanel">
@@ -1021,6 +1135,82 @@
     }
 
     let authMode = "register";
+    let dodgyShiftX = 0;
+    let dodgyDodgeCount = 0;
+    let dodgySubmitting = false;
+
+    function isAuthFormReady() {
+      const email = document.getElementById("authUser")?.value.trim().toLowerCase() || "";
+      const pass = document.getElementById("authPass")?.value || "";
+      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      const passOk = pass.length >= 4;
+      return { emailOk, passOk, ready: emailOk && passOk };
+    }
+
+    function resetDodgyButton() {
+      dodgyShiftX = 0;
+      dodgyDodgeCount = 0;
+      dodgySubmitting = false;
+      const btn = document.getElementById("authSubmitBtn");
+      if (!btn) return;
+      btn.classList.remove("dodging", "loading", "done");
+      btn.style.transform = "";
+      btn.textContent = authMode === "register" ? "Регистрация" : "Вуруд";
+      updateDodgyState();
+    }
+
+    function updateDodgyState() {
+      const { emailOk, passOk, ready } = isAuthFormReady();
+      const count = (emailOk ? 1 : 0) + (passOk ? 1 : 0);
+      document.getElementById("emailFieldWrap")?.classList.toggle("valid", emailOk);
+      document.getElementById("passFieldWrap")?.classList.toggle("valid", passOk);
+      document.getElementById("dodgyBar1")?.classList.toggle("on", emailOk);
+      document.getElementById("dodgyBar2")?.classList.toggle("on", passOk);
+
+      const statusEl = document.getElementById("dodgyStatusText");
+      const btn = document.getElementById("authSubmitBtn");
+      if (!btn || dodgySubmitting) return;
+
+      if (ready) {
+        dodgyShiftX = 0;
+        btn.classList.remove("dodging");
+        btn.classList.add("ready");
+        btn.style.transform = "";
+        btn.textContent = authMode === "register" ? "Регистрация" : "Вуруд";
+        if (statusEl) {
+          statusEl.textContent = dodgyDodgeCount > 0
+            ? "2 / 2 · Хуб, акнун ором истод."
+            : "2 / 2 · Омода барои вуруд.";
+        }
+      } else {
+        btn.classList.remove("ready", "done");
+        if (statusEl) {
+          statusEl.textContent = count === 0
+            ? "0 / 2 · Формаро пур кунед, то тугма гурезад."
+            : dodgyDodgeCount > 0
+              ? "1 / 2 · Хаста шуда истодааст..."
+              : "1 / 2 · Як сатр монд.";
+        }
+      }
+    }
+
+    function dodgeAuthButton(e) {
+      if (dodgySubmitting) return;
+      const { ready } = isAuthFormReady();
+      if (ready) return;
+      const wrap = document.getElementById("dodgyWrap");
+      const btn = document.getElementById("authSubmitBtn");
+      if (!wrap || !btn) return;
+      if (e && e.cancelable) e.preventDefault();
+      const maxShift = Math.max(36, (wrap.clientWidth - 130) / 2);
+      dodgyDodgeCount += 1;
+      dodgyShiftX = dodgyShiftX >= 0 ? -maxShift : maxShift;
+      btn.classList.add("dodging");
+      btn.style.transform = `translate3d(${Math.round(dodgyShiftX)}px, 0, 0)`;
+      updateDodgyState();
+      tg?.HapticFeedback?.selectionChanged?.();
+    }
+
     let resetState = null;
     let resetTimerId = null;
 
@@ -1051,6 +1241,7 @@
       document.getElementById("tabBtnLogin").classList.toggle("active", mode === "login");
       document.getElementById("authSubmitBtn").textContent = mode === "register" ? "Регистрация" : "Вуруд";
       document.getElementById("authErr").classList.remove("show");
+      resetDodgyButton();
     }
     function unlockApp(profile) {
       clearInterval(resetTimerId);
@@ -1186,18 +1377,36 @@
         return;
       }
       const accounts = JSON.parse(localStorage.getItem(getAccountsKey()) || "{}");
+      let nextProfile = null;
       if (authMode === "register") {
         accounts[email] = { email, pass };
         localStorage.setItem(getAccountsKey(), JSON.stringify(accounts));
-        unlockApp({ email, method: "register" });
+        nextProfile = { email, method: "register" };
       } else {
         if (!accounts[email] || accounts[email].pass !== pass) {
           err.textContent = "Email ё парол нодуруст аст.";
           err.classList.add("show");
           return;
         }
-        unlockApp({ email, method: "login" });
+        nextProfile = { email, method: "login" };
       }
+      dodgySubmitting = true;
+      const btn = document.getElementById("authSubmitBtn");
+      const statusEl = document.getElementById("dodgyStatusText");
+      btn.classList.remove("dodging", "ready");
+      btn.style.transform = "";
+      btn.classList.add("loading");
+      if (statusEl) statusEl.textContent = "Дар ҳоли воридшавӣ...";
+      setTimeout(() => {
+        btn.classList.remove("loading");
+        btn.classList.add("done");
+        btn.textContent = "✓ Хуш омадед!";
+        if (statusEl) statusEl.textContent = "Тасдиқ шуд.";
+        setTimeout(() => {
+          dodgySubmitting = false;
+          unlockApp(nextProfile);
+        }, 480);
+      }, 650);
     });
 
     function cleanTjs(val) {
@@ -1815,6 +2024,18 @@
         lastKnownBalance = bal;
       } catch (_) {}
     }
+
+    (function bindDodgyEvents() {
+      const btn = document.getElementById("authSubmitBtn");
+      if (!btn) return;
+      btn.addEventListener("pointerenter", (e) => {
+        if (e.pointerType === "mouse" && !isAuthFormReady().ready) dodgeAuthButton(e);
+      });
+      btn.addEventListener("pointerdown", (e) => {
+        if (!isAuthFormReady().ready) dodgeAuthButton(e);
+      });
+      updateDodgyState();
+    })();
 
     window.addEventListener("resize", syncDockOrb);
     const savedAuth = localStorage.getItem(getAuthKey());
