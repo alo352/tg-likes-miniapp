@@ -436,6 +436,115 @@
     }
     .pack-likes { font-size: 15.5px; font-weight: 900; margin-top: 9px; letter-spacing: -0.3px; }
     .pack-price { font-size: 12.5px; color: #7dd3fc; font-weight: 800; margin-top: 2px; }
+    .pack-filters {
+      display: flex;
+      gap: 7px;
+      overflow-x: auto;
+      padding: 2px 2px 10px;
+      margin-bottom: 4px;
+      scrollbar-width: none;
+    }
+    .pack-filters::-webkit-scrollbar { display: none; }
+    .pf-btn {
+      flex: 0 0 auto;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      background: rgba(16, 22, 34, 0.9);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.22s var(--ease);
+    }
+    .pf-btn.active {
+      color: #04120d;
+      border-color: rgba(0, 229, 168, 0.75);
+      background: linear-gradient(135deg, #00e5a8, #38bdf8);
+      box-shadow: 0 6px 18px rgba(0, 229, 168, 0.24);
+    }
+
+    .pack-card.hidden-by-filter { display: none !important; }
+    .pack-num {
+      font-size: 19px;
+      font-weight: 950;
+      line-height: 1.1;
+      margin-top: 9px;
+      letter-spacing: -0.4px;
+      color: #ffffff;
+    }
+    .pack-meta {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-top: 3px;
+      white-space: nowrap;
+    }
+    .pack-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .pack-foot .pack-price {
+      margin-top: 0;
+      font-size: 13.5px;
+      font-weight: 900;
+      color: #7dd3fc;
+      white-space: nowrap;
+    }
+    .pack-unit {
+      font-size: 9.5px;
+      font-weight: 800;
+      color: var(--accent-2);
+      background: rgba(0, 229, 168, 0.11);
+      border: 1px solid rgba(0, 229, 168, 0.26);
+      padding: 2px 6px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .quick-buy-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%);
+      width: min(444px, calc(100% - 16px));
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 20px;
+      background: linear-gradient(160deg, rgba(16, 24, 40, 0.96), rgba(8, 12, 20, 0.98));
+      border: 1px solid rgba(0, 229, 168, 0.42);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.8), 0 0 22px rgba(0, 229, 168, 0.14);
+      backdrop-filter: blur(18px);
+      z-index: 19;
+    }
+    .quick-buy-bar.show { display: flex; animation: viewIn 0.25s var(--ease) both; }
+    body.auth-locked .quick-buy-bar,
+    body.keyboard-open .quick-buy-bar { display: none !important; }
+    .qb-title { font-size: 13px; font-weight: 900; color: #fff; white-space: nowrap; }
+    .qb-sub { font-size: 11px; color: var(--accent-2); font-weight: 800; white-space: nowrap; }
+    .qb-btn {
+      border: 0;
+      border-radius: 14px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      font-weight: 900;
+      color: #04120d;
+      background: linear-gradient(135deg, #00e5a8, #38bdf8);
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .qb-btn:active { transform: scale(0.95); }
+
 
     @keyframes packPop {
       0% { transform: perspective(900px) scale(0.93); }
@@ -799,102 +908,173 @@
         <span class="packs-pill" id="activePackBadge">200 · 1р · 2.00 с.</span>
       </div>
 
+      <div class="pack-filters" id="packFilters">
+        <button class="pf-btn active" type="button" onclick="filterPacks(this, 'all')">Ҳама (16)</button>
+        <button class="pf-btn" type="button" onclick="filterPacks(this, 'start')">Старт</button>
+        <button class="pf-btn" type="button" onclick="filterPacks(this, 'vip')">VIP</button>
+        <button class="pf-btn" type="button" onclick="filterPacks(this, 'pro')">PRO</button>
+      </div>
+
       <div class="packs-grid" id="packsGrid">
-        <button class="pack-card active" type="button" data-likes="200" data-days="1" data-price="2.00" data-price-text="2.00 с." onclick="selectPackCard(this)">
+        <button class="pack-card active" type="button" data-cat="start" data-likes="200" data-days="1" data-price="2.00" data-price-text="2.00 с." onclick="selectPackCard(this)">
           <span class="pack-tag">1р</span>
           <div class="pack-ico">⚡</div>
-          <div class="pack-likes">200 лайк • 1р.</div>
-          <div class="pack-price">2.00 с.</div>
+          <div class="pack-num">200</div>
+          <div class="pack-meta">1 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">2.00 с.</span>
+            <span class="pack-unit">2.00/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="400" data-days="2" data-price="3.80" data-price-text="3.80 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="start" data-likes="400" data-days="2" data-price="3.80" data-price-text="3.80 с." onclick="selectPackCard(this)">
           <span class="pack-tag">2р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">400 лайк • 2р.</div>
-          <div class="pack-price">3.80 с.</div>
+          <div class="pack-ico">⚡</div>
+          <div class="pack-num">400</div>
+          <div class="pack-meta">2 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">3.80 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="600" data-days="3" data-price="5.70" data-price-text="5.70 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="start" data-likes="600" data-days="3" data-price="5.70" data-price-text="5.70 с." onclick="selectPackCard(this)">
           <span class="pack-tag">3р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">600 лайк • 3р.</div>
-          <div class="pack-price">5.70 с.</div>
+          <div class="pack-ico">⚡</div>
+          <div class="pack-num">600</div>
+          <div class="pack-meta">3 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">5.70 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="800" data-days="4" data-price="7.60" data-price-text="7.60 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="start" data-likes="800" data-days="4" data-price="7.60" data-price-text="7.60 с." onclick="selectPackCard(this)">
           <span class="pack-tag">4р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">800 лайк • 4р.</div>
-          <div class="pack-price">7.60 с.</div>
+          <div class="pack-ico">⚡</div>
+          <div class="pack-num">800</div>
+          <div class="pack-meta">4 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">7.60 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="1000" data-days="5" data-price="9.50" data-price-text="9.50 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="start" data-likes="1000" data-days="5" data-price="9.50" data-price-text="9.50 с." onclick="selectPackCard(this)">
           <span class="pack-tag">5р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">1000 лайк • 5р.</div>
-          <div class="pack-price">9.50 с.</div>
+          <div class="pack-ico">⚡</div>
+          <div class="pack-num">1,000</div>
+          <div class="pack-meta">5 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">9.50 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="1400" data-days="7" data-price="13.30" data-price-text="13.30 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="start" data-likes="1400" data-days="7" data-price="13.30" data-price-text="13.30 с." onclick="selectPackCard(this)">
           <span class="pack-tag">7р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">1400 лайк • 7р.</div>
-          <div class="pack-price">13.30 с.</div>
+          <div class="pack-ico">⚡</div>
+          <div class="pack-num">1,400</div>
+          <div class="pack-meta">7 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">13.30 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="2000" data-days="10" data-price="19.00" data-price-text="19.00 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="vip" data-likes="2000" data-days="10" data-price="19.00" data-price-text="19.00 с." onclick="selectPackCard(this)">
           <span class="pack-tag">10р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">2000 лайк • 10р.</div>
-          <div class="pack-price">19.00 с.</div>
+          <div class="pack-ico">🔥</div>
+          <div class="pack-num">2,000</div>
+          <div class="pack-meta">10 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">19.00 с.</span>
+            <span class="pack-unit">1.90/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="3000" data-days="15" data-price="25.40" data-price-text="25.40 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="vip" data-likes="3000" data-days="15" data-price="25.40" data-price-text="25.40 с." onclick="selectPackCard(this)">
           <span class="pack-tag">15р · HOT</span>
           <div class="pack-ico">🔥</div>
-          <div class="pack-likes">3000 лайк • 15р.</div>
-          <div class="pack-price">25.40 с.</div>
+          <div class="pack-num">3,000</div>
+          <div class="pack-meta">15 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">25.40 с.</span>
+            <span class="pack-unit">1.69/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="5000" data-days="25" data-price="29.47" data-price-text="29.47 с." onclick="selectPackCard(this)">
-          <span class="pack-tag">25р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">5000 лайк • 25р.</div>
-          <div class="pack-price">29.47 с.</div>
+        <button class="pack-card" type="button" data-cat="vip" data-likes="5000" data-days="25" data-price="29.47" data-price-text="29.47 с." onclick="selectPackCard(this)">
+          <span class="pack-tag">25р · TOP</span>
+          <div class="pack-ico">🔥</div>
+          <div class="pack-num">5,000</div>
+          <div class="pack-meta">25 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">29.47 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="6600" data-days="33" data-price="38.91" data-price-text="38.91 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="vip" data-likes="6600" data-days="33" data-price="38.91" data-price-text="38.91 с." onclick="selectPackCard(this)">
           <span class="pack-tag">33р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">6600 лайк • 33р.</div>
-          <div class="pack-price">38.91 с.</div>
+          <div class="pack-ico">🔥</div>
+          <div class="pack-num">6,600</div>
+          <div class="pack-meta">33 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">38.91 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="10000" data-days="50" data-price="58.95" data-price-text="58.95 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="vip" data-likes="10000" data-days="50" data-price="58.95" data-price-text="58.95 с." onclick="selectPackCard(this)">
           <span class="pack-tag">50р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">10000 лайк • 50р.</div>
-          <div class="pack-price">58.95 с.</div>
+          <div class="pack-ico">💎</div>
+          <div class="pack-num">10,000</div>
+          <div class="pack-meta">50 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">58.95 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="13400" data-days="67" data-price="78.99" data-price-text="78.99 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="pro" data-likes="13400" data-days="67" data-price="78.99" data-price-text="78.99 с." onclick="selectPackCard(this)">
           <span class="pack-tag">67р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">13400 лайк • 67р.</div>
-          <div class="pack-price">78.99 с.</div>
+          <div class="pack-ico">💎</div>
+          <div class="pack-num">13,400</div>
+          <div class="pack-meta">67 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">78.99 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="20000" data-days="100" data-price="117.90" data-price-text="117.90 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="pro" data-likes="20000" data-days="100" data-price="117.90" data-price-text="117.90 с." onclick="selectPackCard(this)">
           <span class="pack-tag">100р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">20000 лайк • 100р.</div>
-          <div class="pack-price">117.90 с.</div>
+          <div class="pack-ico">💎</div>
+          <div class="pack-num">20,000</div>
+          <div class="pack-meta">100 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">117.90 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="24000" data-days="120" data-price="141.47" data-price-text="141.47 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="pro" data-likes="24000" data-days="120" data-price="141.47" data-price-text="141.47 с." onclick="selectPackCard(this)">
           <span class="pack-tag">120р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">24000 лайк • 120р.</div>
-          <div class="pack-price">141.47 с.</div>
+          <div class="pack-ico">👑</div>
+          <div class="pack-num">24,000</div>
+          <div class="pack-meta">120 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">141.47 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="30000" data-days="150" data-price="176.84" data-price-text="176.84 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="pro" data-likes="30000" data-days="150" data-price="176.84" data-price-text="176.84 с." onclick="selectPackCard(this)">
           <span class="pack-tag">150р</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">30000 лайк • 150р.</div>
-          <div class="pack-price">176.84 с.</div>
+          <div class="pack-ico">👑</div>
+          <div class="pack-num">30,000</div>
+          <div class="pack-meta">150 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">176.84 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
-        <button class="pack-card" type="button" data-likes="40000" data-days="200" data-price="235.79" data-price-text="235.79 с." onclick="selectPackCard(this)">
+        <button class="pack-card" type="button" data-cat="pro" data-likes="40000" data-days="200" data-price="235.79" data-price-text="235.79 с." onclick="selectPackCard(this)">
           <span class="pack-tag">200р · MAX</span>
-          <div class="pack-ico">🔄</div>
-          <div class="pack-likes">40000 лайк • 200р.</div>
-          <div class="pack-price">235.79 с.</div>
+          <div class="pack-ico">👑</div>
+          <div class="pack-num">40,000</div>
+          <div class="pack-meta">200 рӯз · 200/рӯз</div>
+          <div class="pack-foot">
+            <span class="pack-price">235.79 с.</span>
+            <span class="pack-unit">1.18/200</span>
+          </div>
         </button>
       </div>
 
@@ -1104,6 +1284,14 @@
       </div>
     </section>
   </main>
+
+  <div class="quick-buy-bar show" id="quickBuyBar">
+    <div>
+      <div class="qb-title" id="qbTitle">200 лайк · 1 рӯз</div>
+      <div class="qb-sub" id="qbSub">2.00 TJS</div>
+    </div>
+    <button class="qb-btn" type="button" onclick="scrollToOrderForm()">Идома / UID →</button>
+  </div>
 
   <nav class="dock" id="mainDock">
     <div class="dock-orb" id="dockOrb"></div>
@@ -1473,6 +1661,25 @@
       orb.style.transform = `translate3d(${Math.round(x)}px, 0, 0)`;
     }
 
+    function filterPacks(el, cat) {
+      document.querySelectorAll(".pf-btn").forEach(b => b.classList.remove("active"));
+      el.classList.add("active");
+      document.querySelectorAll("#packsGrid .pack-card").forEach(card => {
+        const show = cat === "all" || card.dataset.cat === cat;
+        card.classList.toggle("hidden-by-filter", !show);
+      });
+      tg?.HapticFeedback?.selectionChanged?.();
+    }
+
+    function scrollToOrderForm() {
+      const card = document.getElementById("orderCard");
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(() => document.getElementById("uid")?.focus(), 420);
+      }
+      tg?.HapticFeedback?.impactOccurred?.("light");
+    }
+
     function selectPackCard(el) {
       document.querySelectorAll(".pack-card").forEach(c => c.classList.remove("active"));
       el.classList.add("active");
@@ -1489,6 +1696,8 @@
 
       document.getElementById("activePackBadge").textContent = `${likes.toLocaleString()} · ${days}р · ${priceText}`;
       document.getElementById("heroPack").textContent = `Бастаи ${likes.toLocaleString()} лайк • ${days}р. — ${priceText}`;
+      document.getElementById("qbTitle").textContent = `${likes.toLocaleString()} лайк · ${days} рӯз`;
+      document.getElementById("qbSub").textContent = `${price.toFixed(2)} TJS`;
       const hero = document.getElementById("heroBanner");
       hero.classList.remove("pulse-swap");
       void hero.offsetWidth;
@@ -1693,6 +1902,7 @@
       if (name === "receipts") renderReceiptsList();
       if (name === "stats") renderStats();
       if (name === "balance") { loadUserProfile(); restoreActiveTopup(); }
+      document.getElementById("quickBuyBar")?.classList.toggle("show", name === "shop");
       tg?.HapticFeedback?.selectionChanged?.();
     }
 
