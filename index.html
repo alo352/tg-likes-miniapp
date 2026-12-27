@@ -342,6 +342,31 @@
     }
     .packs-title { font-size: 16px; font-weight: 900; letter-spacing: -0.2px; }
     .packs-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .packs-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .sound-toggle {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(16, 22, 34, 0.9);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 13.5px;
+      cursor: pointer;
+      transition: transform 0.18s var(--ease), border-color 0.2s ease, background 0.2s ease;
+    }
+    .sound-toggle:active { transform: scale(0.9); }
+    .sound-toggle.muted {
+      opacity: 0.6;
+      border-color: rgba(255, 77, 109, 0.4);
+    }
+
     .packs-pill {
       font-size: 11px;
       font-weight: 800;
@@ -905,7 +930,10 @@
           <div class="packs-title">Пакетҳои лайк</div>
           <div class="packs-sub">Аз 200 то 40,000 лайк · 200 лайк/рӯз (авто)</div>
         </div>
-        <span class="packs-pill" id="activePackBadge">200 · 1р · 2.00 с.</span>
+        <div class="packs-head-actions">
+          <button class="sound-toggle" id="soundToggleBtn" type="button" title="Овоз / Бе овоз" onclick="togglePackSound()">🔊</button>
+          <span class="packs-pill" id="activePackBadge">200 · 1р · 2.00 с.</span>
+        </div>
       </div>
 
       <div class="pack-filters" id="packFilters">
@@ -1680,6 +1708,56 @@
       tg?.HapticFeedback?.impactOccurred?.("light");
     }
 
+    let soundMuted = localStorage.getItem("ff_pack_sound_muted") === "1";
+    let audioCtx = null;
+    let lastSoundAt = 0;
+
+    function syncSoundToggleUI() {
+      const btn = document.getElementById("soundToggleBtn");
+      if (!btn) return;
+      btn.textContent = soundMuted ? "🔇" : "🔊";
+      btn.classList.toggle("muted", soundMuted);
+    }
+
+    function togglePackSound() {
+      soundMuted = !soundMuted;
+      localStorage.setItem("ff_pack_sound_muted", soundMuted ? "1" : "0");
+      syncSoundToggleUI();
+      if (!soundMuted) playPackSound("vip");
+      tg?.HapticFeedback?.selectionChanged?.();
+    }
+
+    function playPackSound(cat = "start") {
+      if (soundMuted) return;
+      const nowMs = Date.now();
+      if (nowMs - lastSoundAt < 75) return;
+      lastSoundAt = nowMs;
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = audioCtx || new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      const freqs = { start: [520, 760], vip: [620, 920], pro: [440, 1080] };
+      const [f0, f1] = freqs[cat] || freqs.start;
+
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(f0, now);
+      osc.frequency.exponentialRampToValueAtTime(f1, now + 0.065);
+
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.08, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
     function selectPackCard(el) {
       document.querySelectorAll(".pack-card").forEach(c => c.classList.remove("active"));
       el.classList.add("active");
@@ -1702,6 +1780,7 @@
       hero.classList.remove("pulse-swap");
       void hero.offsetWidth;
       hero.classList.add("pulse-swap");
+      playPackSound(el.dataset.cat || "start");
       tg?.HapticFeedback?.impactOccurred?.("medium");
     }
 
@@ -2256,6 +2335,7 @@
     loadUserProfile();
     renderReceiptsList();
     restoreActiveTopup();
+    syncSoundToggleUI();
     setTimeout(syncDockOrb, 60);
   </script>
 </body>
