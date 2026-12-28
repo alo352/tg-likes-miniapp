@@ -284,6 +284,17 @@ export default async function handler(req, res) {
           });
         }
 
+        // Илова барои ҳамоҳангсозии чекҳо байни Telegram ва SwiftGram
+        if (rcp.userId) {
+          await db.ref(`receipts/${rcp.userId}/${targetId}`).set({
+            topupId: rcp.topupId || "",
+            receiptNumber: targetId,
+            amount,
+            method: rcp.methodLabel || rcp.method || "Alif",
+            approvedAt: now,
+          });
+        }
+
         if (chatId && messageId) {
           await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
             chat_id: chatId,
@@ -443,12 +454,25 @@ export default async function handler(req, res) {
       });
 
       const approvedAt = Date.now();
+      const receiptNumber = topup.receiptNumber || `PP-${targetId}`;
       await topupRef.update({
         status: "approved",
         approvedAt,
-        receiptNumber: topup.receiptNumber || `PP-${targetId}`,
+        receiptNumber,
         updatedAt: approvedAt,
       });
+
+      // Илова барои ҳамоҳангсозии чекҳо байни Telegram ва SwiftGram
+      if (topup.tgId) {
+        await db.ref(`receipts/${topup.tgId}/${receiptNumber}`).set({
+          topupId: targetId,
+          receiptNumber,
+          amount,
+          method: topup.methodLabel || topup.method || "Alif",
+          approvedAt,
+        });
+      }
+
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: `+${limitsToAdd} лимит зам шуд` });
 
       if (chatId && messageId) {
