@@ -2,38 +2,11 @@ import formidable from "formidable";
 import fs from "fs";
 import crypto from "crypto";
 import { getDb } from "./_firebase.js";
+import { verifyInitData } from "./_verifyInitData.js";
 
 export const config = {
   api: { bodyParser: false },
 };
-
-function verifyInitData(initData, botToken) {
-  if (!initData || !botToken) return null;
-  const params = new URLSearchParams(initData);
-  const hash = params.get("hash");
-  if (!hash) return null;
-  params.delete("hash");
-
-  const dataCheckString = [...params.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([k, v]) => `${k}=${v}`)
-    .join("\n");
-
-  const secretKey = crypto
-    .createHmac("sha256", "WebAppData")
-    .update(botToken)
-    .digest();
-
-  const computedHash = crypto
-    .createHmac("sha256", secretKey)
-    .update(dataCheckString)
-    .digest("hex");
-
-  if (computedHash !== hash) return null;
-
-  const userRaw = params.get("user");
-  return userRaw ? JSON.parse(userRaw) : null;
-}
 
 function parseForm(req) {
   const form = formidable({
@@ -67,14 +40,15 @@ export default async function handler(req, res) {
 
   try {
     const { fields, files } = await parseForm(req);
-    const initData = readField(fields, "initData");
+    const initData =
+      req.headers["x-telegram-init-data"] || readField(fields, "initData");
     const amount = readField(fields, "amount", "0");
     const method = readField(fields, "method", "card");
     const topupId = readField(fields, "topupId");
     const note = readField(fields, "note");
 
     const tgUser = verifyInitData(initData, botToken);
-    if (!tgUser) {
+    if (!tgUser?.id) {
       return res.status(401).json({ ok: false, error: "Invalid initData" });
     }
 
