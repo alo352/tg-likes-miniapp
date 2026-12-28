@@ -1,4 +1,5 @@
 import { getDb } from "./_firebase.js";
+import { getVerifiedTgUser } from "./_verifyInitData.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -6,11 +7,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const tgId = String(req.query?.tgId || "").trim();
-    if (!tgId) {
-      return res.status(400).json({ ok: false, error: "tgId required" });
+    const tgUser = getVerifiedTgUser(req);
+    if (!tgUser?.id) {
+      return res.status(401).json({ ok: false, error: "Unauthorized" });
     }
 
+    const tgId = String(tgUser.id);
     const db = getDb();
     const userRef = db.ref(`users/${tgId}`);
     const snap = await userRef.get();
