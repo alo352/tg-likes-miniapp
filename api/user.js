@@ -25,10 +25,29 @@ export default async function handler(req, res) {
         createdAt: Date.now(),
       };
       await userRef.set(fresh);
-      return res.status(200).json({ ok: true, user: fresh });
+      return res.status(200).json({
+        ok: true,
+        user: fresh,
+        orders: [],
+        receipts: [],
+      });
     }
 
     const user = snap.val() || {};
+
+    const [ordersSnap, receiptsSnap] = await Promise.all([
+      db.ref("orders").orderByChild("tgId").equalTo(tgId).limitToLast(200).get().catch(() => null),
+      db.ref(`receipts/${tgId}`).limitToLast(100).get().catch(() => null),
+    ]);
+
+    const orders = ordersSnap?.exists()
+      ? Object.values(ordersSnap.val()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      : [];
+
+    const receipts = receiptsSnap?.exists()
+      ? Object.values(receiptsSnap.val()).sort((a, b) => (b.approvedAt || 0) - (a.approvedAt || 0))
+      : [];
+
     return res.status(200).json({
       ok: true,
       user: {
@@ -36,6 +55,8 @@ export default async function handler(req, res) {
         balanceTjs: Number(user.balanceTjs || 0),
         limits: Number(user.limits || 0),
       },
+      orders,
+      receipts,
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Server error" });
