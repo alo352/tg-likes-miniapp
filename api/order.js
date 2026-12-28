@@ -1,4 +1,5 @@
 import { getDb } from "./_firebase.js";
+import { getVerifiedTgUser } from "./_verifyInitData.js";
 
 const DAILY_LIKE_QUOTA = 200;
 
@@ -111,7 +112,14 @@ export default async function handler(req, res) {
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const tgId = String(body.tgId || "").trim();
+    req.body = body;
+
+    const tgUser = getVerifiedTgUser(req);
+    if (!tgUser?.id) {
+      return res.status(401).json({ ok: false, error: "Unauthorized" });
+    }
+
+    const tgId = String(tgUser.id);
     const uid = String(body.uid || "").trim();
     const server_name = String(body.server_name || "ru").trim();
     const paymentInfo = String(body.paymentInfo || "").trim();
@@ -121,9 +129,6 @@ export default async function handler(req, res) {
     const totalLikes = daysTotal * DAILY_LIKE_QUOTA;
     const priceTjs = getPriceTjs(rawLikes, body.price, body.priceTjs);
 
-    if (!tgId) {
-      return res.status(400).json({ ok: false, error: "Telegram ID ёфт нашуд" });
-    }
     if (!uid) {
       return res.status(400).json({ ok: false, error: "UID-ро ворид кунед" });
     }
@@ -135,7 +140,7 @@ export default async function handler(req, res) {
     if (!userSnap.exists()) {
       await userRef.set({
         tgId,
-        username: body.username || "",
+        username: tgUser.username || body.username || "",
         balanceTjs: 0,
         limits: 0,
         createdAt: Date.now(),
@@ -173,7 +178,7 @@ export default async function handler(req, res) {
     const baseOrder = {
       id: orderId,
       tgId,
-      username: body.username || "",
+      username: tgUser.username || body.username || "",
       uid,
       server_name,
       paymentInfo,
