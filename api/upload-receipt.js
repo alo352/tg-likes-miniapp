@@ -8,6 +8,17 @@ export const config = {
   api: { bodyParser: false },
 };
 
+const ALLOWED_MIME = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+const ALLOWED_METHODS = new Set(["alif", "dc", "card"]);
+
+function escapeHtml(v = "") {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function parseForm(req) {
   const form = formidable({
     maxFileSize: 8 * 1024 * 1024,
@@ -38,14 +49,24 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "Missing bot config" });
   }
 
+  let tempFilePath = "";
+
   try {
     const { fields, files } = await parseForm(req);
     const initData =
       req.headers["x-telegram-init-data"] || readField(fields, "initData");
-    const amount = readField(fields, "amount", "0");
-    const method = readField(fields, "method", "card");
-    const topupId = readField(fields, "topupId");
-    const note = readField(fields, "note");
+
+    const rawAmount = Number(readField(fields, "amount", "0"));
+    const amount = Number.isFinite(rawAmount) && rawAmount > 0
+      ? Math.round(rawAmount * 100) / 100
+      : 0;
+
+    const rawMethod = readField(fields, "method", "card").toLowerCase();
+    const method = ALLOWED_METHODS.has(rawMethod) ? rawMethod : "card";
+
+    const rawTopupId = readField(fields, "topupId");
+    const topupId = /^[a-zA-Z0-9_-]{3,64}$/.test(rawTopupId) ? rawTopupId : "";
+    const note = readField(fields, "note").slice(0, 200);
 
     const tgUser = verifyInitData(initData, botToken);
     if (!tgUser?.id) {
@@ -56,16 +77,34 @@ export default async function handler(req, res) {
     if (!file?.filepath) {
       return res.status(400).json({ ok: false, error: "Receipt file required" });
     }
+    tempFilePath = file.filepath;
+
+    const mime = String(file.mimetype || "").toLowerCase();
+    if (!ALLOWED_MIME.has(mime)) {
+      return res.status(400).json({ ok: false, error: "Only JPG, PNG, WEBP images allowed" });
+    }
+
+    const db = getDb();
+    const tgId = String(tgUser.id);
+
+    if (topupId) {
+      const topupSnap = await db.ref(`topups/${topupId}`).get();
+      if (topupSnap.exists()) {
+        const topupData = topupSnap.val() || {};
+        if (topupData.tgId && String(topupData.tgId) !== tgId) {
+          return res.status(403).json({ ok: false, error: "Forbidden topupId" });
+        }
+      }
+    }
 
     const receiptId = `rcp_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
-    const db = getDb();
     const now = Date.now();
 
     await db.ref(`receipts/${receiptId}`).set({
       id: receiptId,
       topupId: topupId || null,
-      note: note || "",
-      userId: String(tgUser.id),
+      note,
+      userId: tgId,
       username: tgUser.username || "",
       amount,
       method,
@@ -81,24 +120,24 @@ export default async function handler(req, res) {
       }).catch(() => null);
     }
 
-    const buffer = fs.readFileSync(file.filepath);
+    const buffer = await fs.promises.readFile(file.filepath);
     const formData = new FormData();
     formData.append("chat_id", adminChatId);
     formData.append(
       "photo",
-      new Blob([buffer], { type: file.mimetype || "image/jpeg" }),
+      new Blob([buffer], { type: mime }),
       file.originalFilename || "receipt.jpg"
     );
     formData.append("parse_mode", "HTML");
     formData.append(
       "caption",
       `🧾 <b>Чек (авто-ирсол)</b>\n` +
-        `🆔 ID: <code>${receiptId}</code>\n` +
-        (topupId ? `🔗 Дархост: <code>PP-${topupId}</code>\n` : "") +
-        `👤 Корбар: <code>${tgUser.id}</code> (@${tgUser.username || "—"})\n` +
-        `💳 Усул: <b>${method}</b>\n` +
+        `🆔 ID: <code>${escapeHtml(receiptId)}</code>\n` +
+        (topupId ? `🔗 Дархост: <code>PP-${escapeHtml(topupId)}</code>\n` : "") +
+        `👤 Корбар: <code>${escapeHtml(tgId)}</code> (@${escapeHtml(tgUser.username || "—")})\n` +
+        `💳 Усул: <b>${escapeHtml(method)}</b>\n` +
         `💰 Маблағ: <b>${amount} сомонӣ</b>` +
-        (note ? `\n📝 Эзоҳ: ${note}` : "")
+        (note ? `\n📝 Эзоҳ: ${escapeHtml(note)}` : "")
     );
     formData.append(
       "reply_markup",
@@ -126,5 +165,9 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error("upload-receipt error:", err);
     return res.status(500).json({ ok: false, error: err.message || "Upload error" });
+  } finally {
+    if (tempFilePath) {
+      await fs.promises.unlink(tempFilePath).catch(() => null);
+    }
   }
 }
