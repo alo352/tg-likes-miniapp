@@ -35,9 +35,10 @@ export default async function handler(req, res) {
 
     const user = snap.val() || {};
 
-    const [ordersSnap, receiptsSnap] = await Promise.all([
+    const [ordersSnap, receiptsSnap, rawReceiptsSnap] = await Promise.all([
       db.ref("orders").orderByChild("tgId").equalTo(tgId).limitToLast(200).get().catch(() => null),
       db.ref(`receipts/${tgId}`).limitToLast(100).get().catch(() => null),
+      db.ref("receipts").orderByChild("userId").equalTo(tgId).get().catch(() => null),
     ]);
 
     const orders = ordersSnap?.exists()
@@ -46,11 +47,46 @@ export default async function handler(req, res) {
           .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
       : [];
 
-    const receipts = receiptsSnap?.exists()
-      ? Object.values(receiptsSnap.val())
-          .filter((r) => r && typeof r === "object")
-          .sort((a, b) => Number(b.approvedAt || 0) - Number(a.approvedAt || 0))
-      : [];
+    const receiptMap = new Map();
+    if (receiptsSnap?.exists()) {
+      Object.values(receiptsSnap.val()).forEach((r) => {
+        if (!r || typeof r !== "object") return;
+        const receiptNumber = String(r.receiptNumber || r.topupId || "");
+        if (!receiptNumber) return;
+        receiptMap.set(receiptNumber, {
+          topupId: String(r.topupId || ""),
+          receiptNumber,
+          amount: Number(r.amount || 0),
+          method: r.method || "Alif",
+          approvedAt: r.approvedAt ? Number(r.approvedAt) : null,
+          rejectedAt: r.rejectedAt ? Number(r.rejectedAt) : null,
+          status: r.status === "rejected" ? "rejected" : "approved",
+        });
+      });
+    }
+    if (rawReceiptsSnap?.exists()) {
+      Object.entries(rawReceiptsSnap.val()).forEach(([key, r]) => {
+        if (!r || typeof r !== "object") return;
+        if (!r.userId || String(r.userId) !== tgId) return;
+        const status = r.status === "rejected" ? "rejected" : r.status === "approved" ? "approved" : "pending";
+        if (status === "pending") return;
+        const receiptNumber = String(r.receiptNumber || r.id || key || "");
+        if (!receiptNumber) return;
+        receiptMap.set(receiptNumber, {
+          topupId: String(r.topupId || ""),
+          receiptNumber,
+          amount: Number(r.amount || 0),
+          method: r.method || "Alif",
+          approvedAt: status === "approved" ? Number(r.approvedAt || r.updatedAt || 0) || null : null,
+          rejectedAt: status === "rejected" ? Number(r.rejectedAt || r.updatedAt || 0) || null : null,
+          status,
+        });
+      });
+    }
+
+    const receipts = Array.from(receiptMap.values())
+      .sort((a, b) => Number(b.approvedAt || b.rejectedAt || 0) - Number(a.approvedAt || a.rejectedAt || 0))
+      .slice(0, 100);
 
     return res.status(200).json({
       ok: true,
