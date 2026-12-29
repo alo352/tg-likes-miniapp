@@ -267,22 +267,32 @@ export default async function handler(req, res) {
       }
 
       const rcp = snap.val();
-      if (rcp.status !== "pending") {
-        await callTelegram("answerCallbackQuery", {
-          callback_query_id: cq.id,
-          text: `Ин чек аллакай "${rcp.status}" шудааст`,
-          show_alert: true,
-        });
-        return res.status(200).json({ ok: true });
-      }
-
       const amount = roundMoney(rcp.amount || 0);
       const now = Date.now();
       const isMedia = Boolean(cq.message?.photo || cq.message?.document);
 
       if (action === "approve_rcp") {
+        if (rcp.status === "approved") {
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Ин чек аллакай тасдиқ шудааст",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        if (rcp.status === "rejected") {
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Ин чек аллакай рад шудааст",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
         const claimTx = await rcpRef.transaction((curr) => {
-          if (!curr || curr.status !== "pending") return;
+          if (!curr) return curr;
+          if (curr.status === "approved" || curr.status === "rejected") return;
           return {
             ...curr,
             status: "processing_approve",
@@ -299,21 +309,31 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true });
         }
 
-        await rcpRef.update({
-          status: "approved",
-          approvedAt: now,
-          approvedBy: fromId,
-          updatedAt: now,
-        });
-
         const userRef = db.ref(`users/${rcp.userId}`);
-        await userRef.transaction((curr) => {
+        const balTx = await userRef.transaction((curr) => {
           const base = curr || { tgId: String(rcp.userId), balanceTjs: 0, limits: 0, createdAt: now };
           return {
             ...base,
             balanceTjs: roundMoney(Number(base.balanceTjs || 0) + amount),
             updatedAt: now,
           };
+        });
+
+        if (!balTx.committed) {
+          await rcpRef.update({ status: "pending", updatedAt: Date.now() });
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Хатои баланс, дубора пахш кунед",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
+        await rcpRef.update({
+          status: "approved",
+          approvedAt: now,
+          approvedBy: fromId,
+          updatedAt: now,
         });
 
         if (rcp.topupId) {
@@ -336,12 +356,13 @@ export default async function handler(req, res) {
         }
 
         if (chatId && messageId) {
+          const baseCaption = String(cq.message?.caption || cq.message?.text || "").slice(0, 880);
           await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
-              `${escapeHtml(cq.message?.caption || cq.message?.text || "")}\n\n` +
+              `${escapeHtml(baseCaption)}\n\n` +
               `✅ <b>ТАСДИҚ ШУД</b> (+${amount.toFixed(2)} TJS)`,
             reply_markup: { inline_keyboard: [] },
           });
@@ -363,6 +384,15 @@ export default async function handler(req, res) {
           text: "Чек тасдиқ шуд ва баланс пур карда шуд",
         });
       } else {
+        if (rcp.status === "approved") {
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Ин чек аллакай тасдиқ шудааст",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
         await rcpRef.update({
           status: "rejected",
           rejectedAt: now,
@@ -379,12 +409,13 @@ export default async function handler(req, res) {
         }
 
         if (chatId && messageId) {
+          const baseCaption = String(cq.message?.caption || cq.message?.text || "").slice(0, 880);
           await callTelegram(isMedia ? "editMessageCaption" : "editMessageText", {
             chat_id: chatId,
             message_id: messageId,
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
-              `${escapeHtml(cq.message?.caption || cq.message?.text || "")}\n\n❌ <b>РАД ШУД</b>`,
+              `${escapeHtml(baseCaption)}\n\n❌ <b>РАД ШУД</b>`,
             reply_markup: { inline_keyboard: [] },
           });
         }
@@ -521,7 +552,7 @@ export default async function handler(req, res) {
       const userRef = db.ref(`users/${topup.tgId}`);
       const approvedAt = Date.now();
 
-      await userRef.transaction((curr) => {
+      const balTx = await userRef.transaction((curr) => {
         const base = curr || { tgId: String(topup.tgId), balanceTjs: 0, limits: 0, createdAt: approvedAt };
         return {
           ...base,
@@ -530,6 +561,12 @@ export default async function handler(req, res) {
           updatedAt: approvedAt,
         };
       });
+
+      if (!balTx.committed) {
+        await topupRef.update({ status: "pending", updatedAt: Date.now() });
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Хатои баланс, дубора пахш кунед", show_alert: true });
+        return res.status(200).json({ ok: true });
+      }
 
       const receiptNumber = topup.receiptNumber || `PP-${targetId}`;
       await topupRef.update({
