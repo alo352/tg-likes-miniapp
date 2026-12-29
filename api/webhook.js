@@ -352,6 +352,7 @@ export default async function handler(req, res) {
             amount,
             method: rcp.methodLabel || rcp.method || "Alif",
             approvedAt: now,
+            status: "approved",
           });
         }
 
@@ -405,6 +406,18 @@ export default async function handler(req, res) {
             status: "rejected",
             rejectedAt: now,
             updatedAt: now,
+          });
+        }
+
+        if (rcp.userId) {
+          await db.ref(`receipts/${rcp.userId}/${targetId}`).set({
+            topupId: rcp.topupId || "",
+            receiptNumber: targetId,
+            amount,
+            method: rcp.methodLabel || rcp.method || "Alif",
+            approvedAt: null,
+            rejectedAt: now,
+            status: "rejected",
           });
         }
 
