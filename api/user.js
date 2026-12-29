@@ -41,11 +41,15 @@ export default async function handler(req, res) {
     ]);
 
     const orders = ordersSnap?.exists()
-      ? Object.values(ordersSnap.val()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      ? Object.values(ordersSnap.val())
+          .filter((o) => o && String(o.tgId) === tgId)
+          .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
       : [];
 
     const receipts = receiptsSnap?.exists()
-      ? Object.values(receiptsSnap.val()).sort((a, b) => (b.approvedAt || 0) - (a.approvedAt || 0))
+      ? Object.values(receiptsSnap.val())
+          .filter((r) => r && typeof r === "object")
+          .sort((a, b) => Number(b.approvedAt || 0) - Number(a.approvedAt || 0))
       : [];
 
     return res.status(200).json({
