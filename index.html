@@ -570,7 +570,6 @@
     }
     .qb-btn:active { transform: scale(0.95); }
 
-
     @keyframes packPop {
       0% { transform: translate3d(0, 0, 0) scale(0.95); }
       55% { transform: translate3d(0, -1px, 0) scale(1.022); }
@@ -769,15 +768,17 @@
 
     .state-center { text-align: center; padding: 12px 4px; }
     .state-ico { width: 70px; height: 70px; border-radius: 50%; margin: 0 auto 12px; display: grid; place-items: center; font-size: 32px; font-weight: 950; }
-    .state-ico.bad { background: linear-gradient(135deg, #ff4d6d, #ff8a3d); box-shadow: 0 14px 34px rgba(255, 77, 109, 0.4); }
+    .state-ico.bad { background: linear-gradient(135deg, #ff4d6d, #ff8a3d); color: #fff; box-shadow: 0 14px 34px rgba(255, 77, 109, 0.42); }
     .state-ico.ok { background: linear-gradient(135deg, #00e5a8, #10b981); color: #05130d; box-shadow: 0 14px 34px rgba(0, 229, 168, 0.42); }
     .strike-amt { font-size: 22px; font-weight: 900; color: #ff7b93; text-decoration: line-through; margin: 6px 0; }
+    .bad-amt { font-size: 30px; font-weight: 950; color: #ff6b86; margin: 4px 0 8px; }
     .ok-amt { font-size: 32px; font-weight: 950; color: var(--accent-2); margin: 4px 0 8px; }
     .receipt-table { margin-top: 12px; border-radius: 18px; background: #06090f; border: 1px solid var(--border); overflow: hidden; text-align: left; }
+    .receipt-table.bad-border { border-color: rgba(255, 77, 109, 0.36); }
     .receipt-row { display: flex; justify-content: space-between; gap: 12px; padding: 11.5px 14px; font-size: 12.5px; border-bottom: 1px solid var(--border); }
     .receipt-row:last-child { border-bottom: 0; }
     .receipt-row span { color: var(--muted); }
-    .receipt-row b { color: #fff; text-align: right; }
+    .receipt-row b { color: #fff; text-align: right; word-break: break-word; }
 
     .receipts-list { display: grid; gap: 10px; }
     .receipt-item {
@@ -843,7 +844,6 @@
     .auth-note {
       margin-top: 8px; font-size: 11px; color: var(--muted); text-align: center; line-height: 1.4;
     }
-
   </style>
 </head>
 <body class="auth-locked">
@@ -1248,6 +1248,25 @@
         <div style="display:grid;gap:8px;">
           <button class="btn-soft" type="button" onclick="checkTopupStatus(true)">Санҷидани ҳолати пардохт</button>
           <button class="btn-ghost" type="button" onclick="cancelTopupInvoice()">Бекор кардани дархост (Отмена)</button>
+        </div>
+      </div>
+
+      <div class="card" id="topupRejectedCard" style="display:none;">
+        <div class="state-center">
+          <div class="state-ico bad">✕</div>
+          <div style="font-size:20px;font-weight:900;color:#ff6b86;">Пул нагузашт</div>
+          <div class="bad-amt" id="rejAmtText">0.00 TJS</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.45;">
+            Чек аз ҷониби админ рад карда шуд. Маблағ ба ҳисоб ворид нагардид.
+          </div>
+
+          <div class="receipt-table bad-border">
+            <div class="receipt-row"><span>Рақам</span><b id="rejRcpNumber">—</b></div>
+            <div class="receipt-row"><span>Сана ва вақт</span><b id="rejRcpDate">—</b></div>
+            <div class="receipt-row"><span>Усул</span><b id="rejRcpMethod">—</b></div>
+          </div>
+
+          <button class="btn" style="margin-top:14px;" type="button" onclick="resetTopupFlow()">Пуркунии нав</button>
         </div>
       </div>
 
@@ -1751,8 +1770,6 @@
       if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
 
       const now = audioCtx.currentTime;
-
-      // Short crisp gaming tick + subtle harmonic shimmer
       const presets = {
         start: { base: 880,  top: 1320, dur: 0.055, vol: 0.065 },
         vip:   { base: 1046, top: 1568, dur: 0.075, vol: 0.075 },
@@ -1813,7 +1830,7 @@
     }
 
     function showTopupCard(cardId) {
-      ["topupSelectCard", "topupInvoiceCard", "topupCancelledCard", "topupApprovedCard"].forEach(id => {
+      ["topupSelectCard", "topupInvoiceCard", "topupRejectedCard", "topupCancelledCard", "topupApprovedCard"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = id === cardId ? "block" : "none";
       });
@@ -2043,6 +2060,28 @@
       tg?.HapticFeedback?.notificationOccurred?.("success");
     }
 
+    function renderRejectedTopup(data = {}) {
+      clearInterval(countdownTimer);
+      clearInterval(topupPollTimer);
+      const prevTopup = activeTopup;
+      activeTopup = null;
+      persistActiveTopup(null);
+
+      const info = PAY_REQUISITES[data.method || prevTopup?.method || selectedMethod] || PAY_REQUISITES.alif;
+      const amt = cleanTjs(data.amount ?? prevTopup?.amount ?? 0);
+      const num = data.receiptNumber || prevTopup?.lastReceiptId || data.topupId || prevTopup?.topupId || "—";
+      const rejectedAt = Number(data.rejectedAt || data.updatedAt || Date.now());
+
+      document.getElementById("rejAmtText").textContent = `-${amt.toFixed(2)} TJS`;
+      document.getElementById("rejRcpNumber").textContent = String(num);
+      document.getElementById("rejRcpDate").textContent = formatNowDate(rejectedAt);
+      document.getElementById("rejRcpMethod").textContent = info.name;
+
+      showTopupCard("topupRejectedCard");
+      loadUserProfile();
+      tg?.HapticFeedback?.notificationOccurred?.("error");
+    }
+
     function renderCancelledTopup(amt) {
       clearInterval(countdownTimer);
       clearInterval(topupPollTimer);
@@ -2068,7 +2107,8 @@
         const data = await res.json();
         if (!data.ok || !data.topup) return;
         if (data.topup.status === "approved") renderApprovedTopup(data.topup);
-        else if (data.topup.status === "cancelled" || data.topup.status === "rejected") renderCancelledTopup(data.topup.amount || activeTopup.amount);
+        else if (data.topup.status === "rejected") renderRejectedTopup(data.topup);
+        else if (data.topup.status === "cancelled") renderCancelledTopup(data.topup.amount || activeTopup.amount);
         else if (manual) alert("Ҳоло дар интизори тасдиқи админ аст.");
       } catch (_) {}
     }
@@ -2501,7 +2541,6 @@
         method: "telegram-miniapp",
       });
     }
-
   </script>
 </body>
 </html>
