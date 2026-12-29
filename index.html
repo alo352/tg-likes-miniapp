@@ -790,6 +790,9 @@
     .receipt-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
     .receipt-top strong { font-size: 16.5px; color: var(--accent-2); font-weight: 950; }
     .badge-ok { font-size: 10.5px; font-weight: 900; padding: 3.5px 10px; border-radius: 999px; background: rgba(0, 229, 168, 0.16); color: var(--accent-2); border: 1px solid rgba(0, 229, 168, 0.32); }
+    .badge-bad { font-size: 10.5px; font-weight: 900; padding: 3.5px 10px; border-radius: 999px; background: rgba(255, 77, 109, 0.18); color: #ff6b86; border: 1px solid rgba(255, 77, 109, 0.36); }
+    .receipt-item.is-rejected { border-color: rgba(255, 77, 109, 0.4); }
+    .receipt-item.is-rejected .receipt-top strong { color: #ff6b86; }
     .receipt-meta { font-size: 12px; color: var(--muted); margin-top: 3px; word-break: break-word; }
     .receipt-meta b { color: var(--text); }
     .empty-msg { color: var(--muted); font-size: 13px; text-align: center; padding: 18px 8px; }
@@ -1865,12 +1868,15 @@
       const rawNum = String(item.receiptNumber || item.topupId || "");
       const receiptNumber = rawNum.startsWith("PP-") || rawNum.startsWith("rcp_") ? rawNum : `PP-${rawNum}`;
       const filtered = current.filter(x => x.receiptNumber !== receiptNumber);
+      const status = item.status === "rejected" ? "rejected" : "approved";
       filtered.unshift({
         topupId: String(item.topupId || ""),
         receiptNumber,
         amount: cleanTjs(item.amount || 0),
         method: item.method || "Alif",
-        approvedAt: Number(item.approvedAt || Date.now()),
+        approvedAt: status === "approved" ? Number(item.approvedAt || Date.now()) : null,
+        rejectedAt: status === "rejected" ? Number(item.rejectedAt || Date.now()) : null,
+        status,
       });
       localStorage.setItem(key, JSON.stringify(filtered.slice(0, 100)));
       renderReceiptsList();
@@ -1879,19 +1885,24 @@
     function renderReceiptsList() {
       const box = document.getElementById("receiptsList");
       if (!box) return;
-      const items = JSON.parse(localStorage.getItem(getReceiptsKey()) || "[]");
-      if (!items.length) { box.innerHTML = `<div class="empty-msg">Ҳоло чеки тасдиқшуда нест.</div>`; return; }
-      box.innerHTML = items.map(r => `
-        <div class="receipt-item">
+      const items = JSON.parse(localStorage.getItem(getReceiptsKey()) || "[]")
+        .sort((a, b) => Number(b.approvedAt || b.rejectedAt || 0) - Number(a.approvedAt || a.rejectedAt || 0));
+      if (!items.length) { box.innerHTML = `<div class="empty-msg">Ҳоло чек нест.</div>`; return; }
+      box.innerHTML = items.map(r => {
+        const isRejected = r.status === "rejected";
+        const ts = isRejected ? (r.rejectedAt || r.approvedAt) : (r.approvedAt || r.rejectedAt);
+        return `
+        <div class="receipt-item${isRejected ? " is-rejected" : ""}">
           <div class="receipt-top">
-            <strong>+${cleanTjs(r.amount || 0)} TJS</strong>
-            <span class="badge-ok">Тасдиқшуда</span>
+            <strong>${isRejected ? "−" : "+"}${cleanTjs(r.amount || 0)} TJS</strong>
+            <span class="${isRejected ? "badge-bad" : "badge-ok"}">${isRejected ? "Радшуда" : "Тасдиқшуда"}</span>
           </div>
           <div class="receipt-meta">Рақам: <b>${r.receiptNumber}</b></div>
           <div class="receipt-meta">Усул: <b>${r.method}</b></div>
-          <div class="receipt-meta">Вақт: <b>${formatReceiptDateTime(r.approvedAt)}</b></div>
+          <div class="receipt-meta">${isRejected ? "Рад шуд" : "Вақт"}: <b>${formatReceiptDateTime(ts)}</b></div>
         </div>
-      `).join("");
+      `;
+      }).join("");
     }
 
     function updateInvoiceCountdown() {
@@ -1941,7 +1952,12 @@
     async function restoreActiveTopup() {
       const saved = JSON.parse(localStorage.getItem(getActiveTopupKey()) || "null");
       if (!saved?.topupId) return;
-      if (Date.now() > Number(saved.expiresAt || 0)) { persistActiveTopup(null); return; }
+      if (Date.now() > Number(saved.expiresAt || 0)) {
+        activeTopup = saved;
+        await checkTopupStatus(false);
+        if (activeTopup?.topupId === saved.topupId) { persistActiveTopup(null); activeTopup = null; }
+        return;
+      }
       openInvoiceView(saved);
       await checkTopupStatus(false);
     }
@@ -2077,6 +2093,14 @@
       document.getElementById("rejRcpDate").textContent = formatNowDate(rejectedAt);
       document.getElementById("rejRcpMethod").textContent = info.name;
 
+      saveReceiptItem({
+        topupId: data.topupId || prevTopup?.topupId || "",
+        receiptNumber: num,
+        amount: amt,
+        method: info.name,
+        rejectedAt,
+        status: "rejected",
+      });
       showTopupCard("topupRejectedCard");
       loadUserProfile();
       tg?.HapticFeedback?.notificationOccurred?.("error");
@@ -2424,21 +2448,25 @@
         const key = getReceiptsKey();
         const localRecs = JSON.parse(localStorage.getItem(key) || "[]");
         const map = new Map();
-        [...data.receipts, ...localRecs].forEach((r) => {
+        [...localRecs, ...data.receipts].forEach((r) => {
           const k = String(r?.receiptNumber || r?.topupId || "");
           if (k) {
             const rawNum = k.startsWith("PP-") || k.startsWith("rcp_") ? k : `PP-${k}`;
+            const status = r.status === "rejected" ? "rejected" : "approved";
+            const prev = map.get(rawNum) || {};
             map.set(rawNum, {
               topupId: String(r.topupId || ""),
               receiptNumber: rawNum,
               amount: cleanTjs(r.amount || 0),
               method: r.method || "Alif",
-              approvedAt: Number(r.approvedAt || Date.now()),
+              approvedAt: r.approvedAt ? Number(r.approvedAt) : (status === "approved" ? Number(prev.approvedAt || Date.now()) : null),
+              rejectedAt: r.rejectedAt ? Number(r.rejectedAt) : (status === "rejected" ? Number(prev.rejectedAt || Date.now()) : null),
+              status,
             });
           }
         });
         const mergedRecs = Array.from(map.values())
-          .sort((a, b) => Number(b.approvedAt || 0) - Number(a.approvedAt || 0))
+          .sort((a, b) => Number(b.approvedAt || b.rejectedAt || 0) - Number(a.approvedAt || a.rejectedAt || 0))
           .slice(0, 100);
         localStorage.setItem(key, JSON.stringify(mergedRecs));
         changed = true;
