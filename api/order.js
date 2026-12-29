@@ -2,35 +2,47 @@ import { getDb } from "./_firebase.js";
 import { getVerifiedTgUser } from "./_verifyInitData.js";
 
 const DAILY_LIKE_QUOTA = 200;
+const ALLOWED_SERVERS = new Set(["ru", "sg"]);
+
+const PACKAGE_PRICES = [
+  { likes: 40000, days: 200, price: 235.79 },
+  { likes: 30000, days: 150, price: 176.84 },
+  { likes: 24000, days: 120, price: 141.47 },
+  { likes: 20000, days: 100, price: 117.9 },
+  { likes: 13400, days: 67, price: 78.99 },
+  { likes: 10000, days: 50, price: 58.95 },
+  { likes: 6600, days: 33, price: 38.91 },
+  { likes: 5000, days: 25, price: 29.47 },
+  { likes: 3000, days: 15, price: 25.4 },
+  { likes: 2000, days: 10, price: 19 },
+  { likes: 1400, days: 7, price: 13.3 },
+  { likes: 1000, days: 5, price: 9.5 },
+  { likes: 800, days: 4, price: 7.6 },
+  { likes: 600, days: 3, price: 5.7 },
+  { likes: 400, days: 2, price: 3.8 },
+  { likes: 200, days: 1, price: 2 },
+];
+
+function roundMoney(v) {
+  return Math.round(Number(v || 0) * 100) / 100;
+}
 
 function parseLikesCount(packageText = "", rawLikes = null) {
   const n = Number(rawLikes);
-  if (Number.isFinite(n) && n >= DAILY_LIKE_QUOTA) return n;
+  if (Number.isFinite(n) && n >= DAILY_LIKE_QUOTA) return Math.floor(n);
   const m = String(packageText).match(/(\d+)/);
   return m ? Math.max(DAILY_LIKE_QUOTA, Number(m[1])) : DAILY_LIKE_QUOTA;
 }
 
-function getPriceTjs(likesCount, priceRaw = "", rawPriceTjs = null) {
-  const explicit = Number(rawPriceTjs);
-  if (Number.isFinite(explicit) && explicit > 0) return explicit;
-  const numMatch = String(priceRaw).match(/(\d+(?:\.\d+)?)/);
-  if (numMatch) return Number(numMatch[1]);
-  if (likesCount >= 40000) return 235.79;
-  if (likesCount >= 30000) return 176.84;
-  if (likesCount >= 24000) return 141.47;
-  if (likesCount >= 20000) return 117.9;
-  if (likesCount >= 13400) return 78.99;
-  if (likesCount >= 10000) return 58.95;
-  if (likesCount >= 6600) return 38.91;
-  if (likesCount >= 5000) return 29.47;
-  if (likesCount >= 3000) return 25.4;
-  if (likesCount >= 2000) return 19;
-  if (likesCount >= 1400) return 13.3;
-  if (likesCount >= 1000) return 9.5;
-  if (likesCount >= 800) return 7.6;
-  if (likesCount >= 600) return 5.7;
-  if (likesCount >= 400) return 3.8;
-  return 2;
+function resolvePackage(rawLikes) {
+  const matched = PACKAGE_PRICES.find((p) => rawLikes >= p.likes) || PACKAGE_PRICES[PACKAGE_PRICES.length - 1];
+  const daysTotal = Math.max(1, Math.ceil(matched.likes / DAILY_LIKE_QUOTA));
+  return {
+    likesCount: matched.likes,
+    daysTotal,
+    totalLikes: daysTotal * DAILY_LIKE_QUOTA,
+    priceTjs: roundMoney(matched.price),
+  };
 }
 
 async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
@@ -121,17 +133,17 @@ export default async function handler(req, res) {
 
     const tgId = String(tgUser.id);
     const uid = String(body.uid || "").trim();
-    const server_name = String(body.server_name || "ru").trim();
-    const paymentInfo = String(body.paymentInfo || "").trim();
-    const packageText = String(body.packageText || "200 лайк • 1р. — 2.00 с.").trim();
-    const rawLikes = parseLikesCount(packageText, body.likesCount);
-    const daysTotal = Math.max(1, Number(body.daysTotal || Math.ceil(rawLikes / DAILY_LIKE_QUOTA)));
-    const totalLikes = daysTotal * DAILY_LIKE_QUOTA;
-    const priceTjs = getPriceTjs(rawLikes, body.price, body.priceTjs);
+    const rawServer = String(body.server_name || "ru").trim().toLowerCase();
+    const server_name = ALLOWED_SERVERS.has(rawServer) ? rawServer : "ru";
+    const paymentInfo = String(body.paymentInfo || "").trim().slice(0, 120);
 
-    if (!uid) {
-      return res.status(400).json({ ok: false, error: "UID-ро ворид кунед" });
+    if (!/^\d{5,15}$/.test(uid)) {
+      return res.status(400).json({ ok: false, error: "UID-и дуруст (5–15 рақам) ворид кунед" });
     }
+
+    const parsedLikes = parseLikesCount(body.packageText, body.likesCount);
+    const { likesCount, daysTotal, totalLikes, priceTjs } = resolvePackage(parsedLikes);
+    const packageText = `${likesCount} лайк • ${daysTotal}р. — ${priceTjs.toFixed(2)} с.`;
 
     const db = getDb();
     const userRef = db.ref(`users/${tgId}`);
@@ -148,24 +160,23 @@ export default async function handler(req, res) {
       return res.status(403).json({
         ok: false,
         code: "NO_BALANCE",
-        error: `Барои фармоиши ${rawLikes} лайк аввал балансро пур кунед (даркор: ${priceTjs} TJS, доред: 0 TJS).`,
+        error: `Барои фармоиши ${likesCount} лайк аввал балансро пур кунед (даркор: ${priceTjs} TJS, доред: 0 TJS).`,
       });
     }
 
-    // 1) Атомик кам кардани баланс бо транзаксия
     const tx = await userRef.transaction((curr) => {
       if (!curr) return curr;
-      const curBal = Number(curr.balanceTjs || 0);
+      const curBal = roundMoney(curr.balanceTjs || 0);
       if (curBal < priceTjs) return;
       return {
         ...curr,
-        balanceTjs: curBal - priceTjs,
+        balanceTjs: roundMoney(curBal - priceTjs),
         updatedAt: Date.now(),
       };
     });
 
     if (!tx.committed) {
-      const curBal = Number(userSnap.val()?.balanceTjs || 0);
+      const curBal = roundMoney(userSnap.val()?.balanceTjs || 0);
       return res.status(403).json({
         ok: false,
         code: "NO_BALANCE",
@@ -183,18 +194,17 @@ export default async function handler(req, res) {
       server_name,
       paymentInfo,
       packageText,
-      likesCount: rawLikes,
+      likesCount,
       daysTotal,
       totalLikes,
       priceTjs,
-      price: body.price || `${priceTjs} с.`,
+      price: `${priceTjs.toFixed(2)} с.`,
       status: "processing",
       createdAt,
     };
 
     await db.ref(`orders/${orderId}`).set(baseOrder);
 
-    // 2) Рӯзи 1 (то 200 лайк)
     const result = await sendLikesBatch(baseOrder, DAILY_LIKE_QUOTA);
     const status = result.ok ? "approved" : "failed";
     const now = Date.now();
@@ -204,7 +214,7 @@ export default async function handler(req, res) {
         if (!curr) return curr;
         return {
           ...curr,
-          balanceTjs: Number(curr.balanceTjs || 0) + priceTjs,
+          balanceTjs: roundMoney(Number(curr.balanceTjs || 0) + priceTjs),
           updatedAt: Date.now(),
         };
       });
@@ -224,7 +234,7 @@ export default async function handler(req, res) {
         uid,
         server_name,
         nickname: result.nickname || "",
-        requestedLikes: rawLikes,
+        requestedLikes: likesCount,
         totalLikes,
         deliveredLikes,
         remainingLikes,
@@ -245,13 +255,12 @@ export default async function handler(req, res) {
       status,
       result,
       autoLike: result.ok
-        ? { requestedLikes: rawLikes, totalLikes, deliveredLikes, remainingLikes, daysTotal, daysDone, daysLeft, percent, status: autoStatus }
+        ? { requestedLikes: likesCount, totalLikes, deliveredLikes, remainingLikes, daysTotal, daysDone, daysLeft, percent, status: autoStatus }
         : null,
       updatedAt: now,
     };
     await db.ref(`orders/${orderId}`).set(finalOrder);
 
-    // 3) Ҳисоботи кӯтоҳ барои админ
     const botToken = (process.env.BOT_TOKEN || "").trim();
     const adminChatId = (process.env.ADMIN_CHAT_ID || "").trim();
     if (botToken && adminChatId) {
