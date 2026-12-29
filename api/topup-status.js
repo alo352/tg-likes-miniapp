@@ -1,16 +1,23 @@
 import { getDb } from "./_firebase.js";
+import { getVerifiedTgUser } from "./_verifyInitData.js";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
 
+  const tgUser = getVerifiedTgUser(req);
+  if (!tgUser?.id) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+
   const topupId = String(req.query.topupId || "").trim();
-  if (!topupId) {
-    return res.status(400).json({ ok: false, error: "topupId is required" });
+  if (!topupId || !/^[a-zA-Z0-9_-]{3,64}$/.test(topupId)) {
+    return res.status(400).json({ ok: false, error: "Invalid topupId" });
   }
 
   try {
+    const tgId = String(tgUser.id);
     const db = getDb();
     const snap = await db.ref(`topups/${topupId}`).get();
     if (!snap.exists()) {
@@ -18,6 +25,10 @@ export default async function handler(req, res) {
     }
 
     const topup = snap.val() || {};
+    if (topup.tgId && String(topup.tgId) !== tgId) {
+      return res.status(403).json({ ok: false, error: "Forbidden" });
+    }
+
     return res.status(200).json({
       ok: true,
       topup: {
