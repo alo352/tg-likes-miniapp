@@ -38,6 +38,8 @@ export default async function handler(req, res) {
         amount: Number(topup.amount || 0),
         method: topup.method || "alif",
         approvedAt: topup.approvedAt || null,
+        rejectedAt: topup.rejectedAt || null,
+        updatedAt: topup.updatedAt || null,
       },
     });
   } catch (err) {
