@@ -2,6 +2,21 @@ import { getDb } from "./_firebase.js";
 
 const DAILY_LIKE_QUOTA = 200;
 
+const roundMoney = (v) => Math.round(Number(v || 0) * 100) / 100;
+
+function escapeHtml(v = "") {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function isAuthorizedAdmin(adminChatId, msgChatId, fromId) {
+  if (!adminChatId) return true;
+  return msgChatId === adminChatId || fromId === adminChatId;
+}
+
 function getFallbackPriceTjs(likesCount) {
   const n = Number(likesCount || 200);
   if (n >= 40000) return 280;
@@ -100,6 +115,14 @@ async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(200).json({ ok: true });
 
+  const webhookSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+  if (webhookSecret) {
+    const gotSecret = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+    if (gotSecret !== webhookSecret) {
+      return res.status(401).json({ ok: false, error: "Invalid webhook secret" });
+    }
+  }
+
   try {
     const update = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
     const db = getDb();
@@ -173,11 +196,11 @@ export default async function handler(req, res) {
       if (adminChatId) {
         const adminCaption =
           `🧾 <b>Чек барои санҷиш</b>\n` +
-          `🆔 ID: <code>${topup.id}</code>\n` +
-          `👤 Ном: <b>${userName}</b> (<code>${tgId}</code>)\n` +
-          `🏦 Усул: <b>${topup.methodLabel || topup.method || "—"}</b>\n` +
-          `💰 Маблағ: <b>${topup.amount} TJS</b> (+${topup.limitsToAdd || Math.floor(Number(topup.amount || 0))} лимит)` +
-          (captionText ? `\n📝 Эзоҳ: ${captionText}` : "");
+          `🆔 ID: <code>${escapeHtml(topup.id)}</code>\n` +
+          `👤 Ном: <b>${escapeHtml(userName)}</b> (<code>${escapeHtml(tgId)}</code>)\n` +
+          `🏦 Усул: <b>${escapeHtml(topup.methodLabel || topup.method || "—")}</b>\n` +
+          `💰 Маблағ: <b>${roundMoney(topup.amount)} TJS</b> (+${Number(topup.limitsToAdd || Math.floor(Number(topup.amount || 0)))} лимит)` +
+          (captionText ? `\n📝 Эзоҳ: ${escapeHtml(captionText)}` : "");
 
         const kb = {
           inline_keyboard: [[
@@ -223,7 +246,7 @@ export default async function handler(req, res) {
 
     // 2a) Чекҳои авто-ирсолшуда аз Mini App (receipts/{id})
     if (action === "approve_rcp" || action === "reject_rcp") {
-      if (adminChatId && msgChatId !== adminChatId && fromId !== adminChatId) {
+      if (!isAuthorizedAdmin(adminChatId, msgChatId, fromId)) {
         await callTelegram("answerCallbackQuery", {
           callback_query_id: cq.id,
           text: "Шумо иҷозати тасдиқи чекро надоред.",
@@ -253,11 +276,29 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      const amount = Number(rcp.amount || 0);
+      const amount = roundMoney(rcp.amount || 0);
       const now = Date.now();
       const isMedia = Boolean(cq.message?.photo || cq.message?.document);
 
       if (action === "approve_rcp") {
+        const claimTx = await rcpRef.transaction((curr) => {
+          if (!curr || curr.status !== "pending") return;
+          return {
+            ...curr,
+            status: "processing_approve",
+            updatedAt: now,
+          };
+        });
+
+        if (!claimTx.committed) {
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Ин чек аллакай коркард шудааст",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
         await rcpRef.update({
           status: "approved",
           approvedAt: now,
@@ -270,7 +311,7 @@ export default async function handler(req, res) {
           const base = curr || { tgId: String(rcp.userId), balanceTjs: 0, limits: 0, createdAt: now };
           return {
             ...base,
-            balanceTjs: Math.round((Number(base.balanceTjs || 0) + amount) * 100) / 100,
+            balanceTjs: roundMoney(Number(base.balanceTjs || 0) + amount),
             updatedAt: now,
           };
         });
@@ -284,7 +325,6 @@ export default async function handler(req, res) {
           });
         }
 
-        // Илова барои ҳамоҳангсозии чекҳо байни Telegram ва SwiftGram
         if (rcp.userId) {
           await db.ref(`receipts/${rcp.userId}/${targetId}`).set({
             topupId: rcp.topupId || "",
@@ -301,7 +341,7 @@ export default async function handler(req, res) {
             message_id: messageId,
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
-              `${cq.message?.caption || cq.message?.text || ""}\n\n` +
+              `${escapeHtml(cq.message?.caption || cq.message?.text || "")}\n\n` +
               `✅ <b>ТАСДИҚ ШУД</b> (+${amount.toFixed(2)} TJS)`,
             reply_markup: { inline_keyboard: [] },
           });
@@ -314,7 +354,7 @@ export default async function handler(req, res) {
             text:
               `✅ <b>Пардохти шумо тасдиқ шуд!</b>\n` +
               `💰 Баланс: <b>+${amount.toFixed(2)} TJS</b>\n` +
-              `🆔 Рақам: <code>${targetId}</code>`,
+              `🆔 Рақам: <code>${escapeHtml(targetId)}</code>`,
           });
         }
 
@@ -344,7 +384,7 @@ export default async function handler(req, res) {
             message_id: messageId,
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
-              `${cq.message?.caption || cq.message?.text || ""}\n\n❌ <b>РАД ШУД</b>`,
+              `${escapeHtml(cq.message?.caption || cq.message?.text || "")}\n\n❌ <b>РАД ШУД</b>`,
             reply_markup: { inline_keyboard: [] },
           });
         }
@@ -355,7 +395,7 @@ export default async function handler(req, res) {
             parse_mode: "HTML",
             text:
               `❌ <b>Чеки шумо рад карда шуд.</b>\n` +
-              `🆔 Рақам: <code>${targetId}</code>\n` +
+              `🆔 Рақам: <code>${escapeHtml(targetId)}</code>\n` +
               `Агар савол дошта бошед, бо дастгирӣ тамос гиред: @parnetka`,
           });
         }
@@ -370,6 +410,15 @@ export default async function handler(req, res) {
     }
 
     if (action === "topup_no") {
+      if (!isAuthorizedAdmin(adminChatId, msgChatId, fromId)) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Шумо иҷозати ин амалро надоред.",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
       if (!snap.exists()) {
@@ -377,7 +426,12 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
       const topup = snap.val();
-      await topupRef.update({ status: "rejected", rejectedAt: Date.now(), updatedAt: Date.now() });
+      if (topup.status === "approved") {
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Аллакай тасдиқ шудааст", show_alert: true });
+        return res.status(200).json({ ok: true });
+      }
+
+      await topupRef.update({ status: "rejected", rejectedAt: Date.now(), rejectedBy: fromId, updatedAt: Date.now() });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
 
       if (chatId && messageId) {
@@ -387,7 +441,7 @@ export default async function handler(req, res) {
           message_id: messageId,
           parse_mode: "HTML",
           [isMedia ? "caption" : "text"]:
-            `❌ <b>Пополнение рад шуд</b>\n🆔 ID: <code>${targetId}</code>`,
+            `❌ <b>Пополнение рад шуд</b>\n🆔 ID: <code>${escapeHtml(targetId)}</code>`,
         });
       }
 
@@ -401,6 +455,15 @@ export default async function handler(req, res) {
     }
 
     if (action === "topup_ok") {
+      if (!isAuthorizedAdmin(adminChatId, msgChatId, fromId)) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Шумо иҷозати ин амалро надоред.",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       const topupRef = db.ref(`topups/${targetId}`);
       const snap = await topupRef.get();
       if (!snap.exists()) {
@@ -422,7 +485,7 @@ export default async function handler(req, res) {
             message_id: messageId,
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
-              `⛔ <b>Пул нагузашт (корбар Отмена кард)</b>\n🆔 ID: <code>${targetId}</code>`,
+              `⛔ <b>Пул нагузашт (корбар Отмена кард)</b>\n🆔 ID: <code>${escapeHtml(targetId)}</code>`,
           });
         }
         if (topup.tgId) {
@@ -439,30 +502,44 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      const amount = Number(topup.amount || 0);
-      const limitsToAdd = Number(topup.limitsToAdd ?? Math.floor(amount));
-      const userRef = db.ref(`users/${topup.tgId}`);
-
-      await userRef.transaction((curr) => {
-        const base = curr || { tgId: String(topup.tgId), balanceTjs: 0, limits: 0, createdAt: Date.now() };
+      const claimTx = await topupRef.transaction((curr) => {
+        if (!curr || curr.status === "approved" || curr.status === "cancelled") return;
         return {
-          ...base,
-          balanceTjs: Number(base.balanceTjs || 0) + amount,
-          limits: Number(base.limits || 0) + limitsToAdd,
+          ...curr,
+          status: "processing_approve",
           updatedAt: Date.now(),
         };
       });
 
+      if (!claimTx.committed) {
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Аллакай коркард шудааст" });
+        return res.status(200).json({ ok: true });
+      }
+
+      const amount = roundMoney(topup.amount || 0);
+      const limitsToAdd = Number(topup.limitsToAdd ?? Math.floor(amount));
+      const userRef = db.ref(`users/${topup.tgId}`);
       const approvedAt = Date.now();
+
+      await userRef.transaction((curr) => {
+        const base = curr || { tgId: String(topup.tgId), balanceTjs: 0, limits: 0, createdAt: approvedAt };
+        return {
+          ...base,
+          balanceTjs: roundMoney(Number(base.balanceTjs || 0) + amount),
+          limits: Number(base.limits || 0) + limitsToAdd,
+          updatedAt: approvedAt,
+        };
+      });
+
       const receiptNumber = topup.receiptNumber || `PP-${targetId}`;
       await topupRef.update({
         status: "approved",
         approvedAt,
+        approvedBy: fromId,
         receiptNumber,
         updatedAt: approvedAt,
       });
 
-      // Илова барои ҳамоҳангсозии чекҳо байни Telegram ва SwiftGram
       if (topup.tgId) {
         await db.ref(`receipts/${topup.tgId}/${receiptNumber}`).set({
           topupId: targetId,
@@ -482,7 +559,7 @@ export default async function handler(req, res) {
           message_id: messageId,
           parse_mode: "HTML",
           [isMedia ? "caption" : "text"]:
-            `✅ <b>Баланс тасдиқ шуд</b>\n👤 TG ID: <code>${topup.tgId}</code>\n💰 +${amount} TJS\n🎟 +${limitsToAdd} лимит`,
+            `✅ <b>Баланс тасдиқ шуд</b>\n👤 TG ID: <code>${escapeHtml(topup.tgId)}</code>\n💰 +${amount} TJS\n🎟 +${limitsToAdd} лимит`,
         });
       }
 
@@ -499,7 +576,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // 3) Фармоишҳои лайк + авто-лайки рӯзонаи 200-лайкӣ (якрӯзакунии баста ба 200)
+    // 3) Фармоишҳои лайк + авто-лайки рӯзонаи 200-лайкӣ
     const orderRef = db.ref(`orders/${targetId}`);
     const orderSnap = await orderRef.get();
     const order = orderSnap.exists() ? orderSnap.val() : null;
@@ -510,20 +587,37 @@ export default async function handler(req, res) {
     }
 
     if (action === "reject") {
-      await orderRef.update({ status: "rejected", updatedAt: Date.now() });
+      if (!isAuthorizedAdmin(adminChatId, msgChatId, fromId)) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Шумо иҷозати ин амалро надоред.",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+      await orderRef.update({ status: "rejected", rejectedBy: fromId, updatedAt: Date.now() });
       await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Рад шуд" });
       if (chatId && messageId) {
         await callTelegram("editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `❌ <b>Рад карда шуд</b>\n🆔 ID: <code>${order.id || targetId}</code>\n🎮 UID: <code>${order.uid}</code>`,
+          text: `❌ <b>Рад карда шуд</b>\n🆔 ID: <code>${escapeHtml(order.id || targetId)}</code>\n🎮 UID: <code>${escapeHtml(order.uid)}</code>`,
         });
       }
       return res.status(200).json({ ok: true });
     }
 
     if (action === "approve") {
+      if (!isAuthorizedAdmin(adminChatId, msgChatId, fromId)) {
+        await callTelegram("answerCallbackQuery", {
+          callback_query_id: cq.id,
+          text: "Шумо иҷозати ин амалро надоред.",
+          show_alert: true,
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       if (order.status === "approved") {
         await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Аллакай иҷро шудааст" });
         return res.status(200).json({ ok: true });
@@ -531,18 +625,18 @@ export default async function handler(req, res) {
 
       const fallbackPrice = getFallbackPriceTjs(order.likesCount);
       const priceMatch = String(order.price || "").match(/(\d+(?:\.\d+)?)/);
-      const priceToDeduct = Number(order.priceTjs ?? (priceMatch ? priceMatch[1] : fallbackPrice));
+      const priceToDeduct = roundMoney(order.priceTjs ?? (priceMatch ? priceMatch[1] : fallbackPrice));
 
       let deducted = true;
       if (order.tgId) {
         const userRef = db.ref(`users/${order.tgId}`);
         const tx = await userRef.transaction((curr) => {
           if (!curr) return curr;
-          const curBal = Number(curr.balanceTjs || 0);
+          const curBal = roundMoney(curr.balanceTjs || 0);
           if (curBal < priceToDeduct) return;
           return {
             ...curr,
-            balanceTjs: curBal - priceToDeduct,
+            balanceTjs: roundMoney(curBal - priceToDeduct),
             updatedAt: Date.now(),
           };
         });
@@ -568,7 +662,7 @@ export default async function handler(req, res) {
           if (!curr) return curr;
           return {
             ...curr,
-            balanceTjs: Number(curr.balanceTjs || 0) + priceToDeduct,
+            balanceTjs: roundMoney(Number(curr.balanceTjs || 0) + priceToDeduct),
             updatedAt: Date.now(),
           };
         });
@@ -613,13 +707,13 @@ export default async function handler(req, res) {
 
       if (chatId && messageId) {
         const line = result.ok
-          ? `✅ <b>Рӯзи 1 иҷро шуд</b>\n👤 ${result.nickname || "—"}\n➕ +${result.likesGiven || DAILY_LIKE_QUOTA} (аз ${totalLikes}, ${daysTotal} рӯз)\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}\n⏳ Боқӣ: ${daysLeft} рӯз (${percent}%)\n💸 -${priceToDeduct} TJS`
-          : `⚠️ <b>Хато</b>: ${result.message || "API ҷавоб надод"} (баланс баргардонида шуд)`;
+          ? `✅ <b>Рӯзи 1 иҷро шуд</b>\n👤 ${escapeHtml(result.nickname || "—")}\n➕ +${result.likesGiven || DAILY_LIKE_QUOTA} (аз ${totalLikes}, ${daysTotal} рӯз)\n📊 ${result.likesBefore ?? "—"} → ${result.likesAfter ?? "—"}\n⏳ Боқӣ: ${daysLeft} рӯз (${percent}%)\n💸 -${priceToDeduct} TJS`
+          : `⚠️ <b>Хато</b>: ${escapeHtml(result.message || "API ҷавоб надод")} (баланс баргардонида шуд)`;
         await callTelegram("editMessageText", {
           chat_id: chatId,
           message_id: messageId,
           parse_mode: "HTML",
-          text: `🆔 <code>${order.id || targetId}</code> | UID: <code>${order.uid}</code>\n${line}`,
+          text: `🆔 <code>${escapeHtml(order.id || targetId)}</code> | UID: <code>${escapeHtml(order.uid)}</code>\n${line}`,
         });
       }
 
@@ -629,8 +723,8 @@ export default async function handler(req, res) {
           parse_mode: "HTML",
           text:
             `⚡ <b>Авто-лайк оғоз шуд (рӯзи ${daysDone}/${daysTotal})</b>\n` +
-            `🆔 UID: <code>${order.uid}</code>\n` +
-            `👤 Номи аккаунт: <b>${result.nickname || "—"}</b>\n` +
+            `🆔 UID: <code>${escapeHtml(order.uid)}</code>\n` +
+            `👤 Номи аккаунт: <b>${escapeHtml(result.nickname || "—")}</b>\n` +
             `📊 Пеш аз лайк: <b>${result.likesBefore ?? "—"}</b>\n` +
             `✅ Имрӯз рафт: <b>+${result.likesGiven || DAILY_LIKE_QUOTA}</b>\n` +
             `📈 Ҳозира шуд: <b>${result.likesAfter ?? "—"}</b>\n` +
