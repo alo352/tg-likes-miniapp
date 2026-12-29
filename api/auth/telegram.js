@@ -1,6 +1,8 @@
 import crypto from "crypto";
 
 function verifyInitData(initData, botToken) {
+  if (!initData || typeof initData !== "string") return null;
+
   const params = new URLSearchParams(initData);
   const hash = params.get("hash");
   if (!hash) return null;
@@ -29,7 +31,21 @@ function verifyInitData(initData, botToken) {
   if (!authDate || Math.floor(Date.now() / 1000) - authDate > 86400) return null;
 
   const userRaw = params.get("user");
-  return userRaw ? JSON.parse(userRaw) : null;
+  if (!userRaw) return null;
+
+  try {
+    const parsed = JSON.parse(userRaw);
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function signSessionToken(tgId, secret) {
+  const exp = Math.floor(Date.now() / 1000) + 86400;
+  const payload = Buffer.from(JSON.stringify({ tgId: String(tgId), exp })).toString("base64url");
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
 }
 
 export default async function handler(req, res) {
@@ -42,9 +58,15 @@ export default async function handler(req, res) {
   const user = verifyInitData(initData || "", botToken);
   if (!user) return res.status(401).json({ ok: false, error: "Invalid initData" });
 
-  const email = user.username
-    ? `${user.username.toLowerCase()}@tg.local`
-    : `tg_${user.id}@tg.local`;
+  const sessionSecret = process.env.SESSION_SECRET || botToken;
+  const token = signSessionToken(user.id, sessionSecret);
 
-  return res.status(200).json({ ok: true, tgId: user.id, email });
+  const email = `tg_${user.id}@tg.local`;
+
+  return res.status(200).json({
+    ok: true,
+    tgId: user.id,
+    email,
+    token,
+  });
 }
