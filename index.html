@@ -830,10 +830,117 @@
     .hist-item { display: flex; align-items: center; justify-content: space-between; padding: 12px 13px; border-radius: 16px; background: var(--card-2); border: 1px solid var(--border); margin-bottom: 8px; font-size: 13px; box-shadow: 0 8px 18px rgba(0,0,0,0.45); }
     .hist-item small { color: var(--muted); display: block; font-size: 11px; margin-top: 2px; }
 
+    /* Wheel of Fortune */
+    .wheel-promo {
+      width: 100%; display: flex; align-items: center; gap: 11px;
+      padding: 12px 13px; margin-bottom: 13px; border-radius: 22px; cursor: pointer;
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(109, 93, 252, 0.24) 55%, rgba(0, 229, 168, 0.16));
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      color: var(--text); text-align: left;
+      transition: transform 0.16s var(--ease);
+    }
+    .wheel-promo:active { transform: scale(0.985); }
+    .wheel-promo-ico {
+      width: 42px; height: 42px; border-radius: 14px; flex: 0 0 auto;
+      display: grid; place-items: center; color: #fde047;
+      background: linear-gradient(145deg, rgba(250, 204, 21, 0.28), rgba(109, 93, 252, 0.34));
+      border: 1px solid rgba(250, 204, 21, 0.5);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .wheel-promo-ico svg { width: 23px; height: 23px; display: block; }
+    .wheel-promo strong { display: block; font-size: 13.5px; font-weight: 900; }
+    .wheel-promo small { display: block; font-size: 11px; color: #dbe5ff; margin-top: 2px; line-height: 1.35; }
+    .wheel-promo-go {
+      margin-left: auto; flex: 0 0 auto; border-radius: 12px; padding: 8px 10px;
+      font-size: 10.5px; font-weight: 900; color: #1b1300; white-space: nowrap;
+      background: linear-gradient(135deg, #fde047, #f59e0b);
+      box-shadow: 0 6px 16px rgba(245, 158, 11, 0.35);
+    }
+
+    .wheel-head { text-align: center; margin: 2px 0 12px; }
+    .wheel-title { font-size: 19px; font-weight: 950; letter-spacing: -0.2px; }
+    .wheel-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+    .wheel-card { overflow: hidden; }
+    .wheel-stage { display: grid; place-items: center; padding: 18px 0 12px; }
+    .wheel-ring {
+      --wheel-size: min(282px, calc(100vw - 88px));
+      position: relative; width: var(--wheel-size); height: var(--wheel-size); border-radius: 50%;
+    }
+    .wheel-outer {
+      position: absolute; inset: -9px; border-radius: 50%;
+      background: conic-gradient(from 0deg, #00e5a8, #38bdf8, #6d5dfc, #facc15, #00e5a8);
+      box-shadow: 0 0 38px rgba(0, 229, 168, 0.32), 0 20px 44px rgba(0, 0, 0, 0.75);
+    }
+    .wheel-outer::after {
+      content: ""; position: absolute; inset: 5px; border-radius: 50%; background: #05090f;
+    }
+    .wheel-rotor {
+      position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+      background: repeating-conic-gradient(from 0deg, #0f5f4c 0deg 36deg, #14223c 36deg 72deg);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16), inset 0 -24px 46px rgba(0, 0, 0, 0.55);
+      will-change: transform; transform: rotate(0deg);
+    }
+    .wheel-rotor.spinning { transition: transform 5.2s cubic-bezier(0.12, 0.62, 0.1, 1); }
+    .wheel-rotor::before {
+      content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: 1;
+      background: repeating-conic-gradient(from 0deg, transparent 0deg 34.6deg, rgba(255, 255, 255, 0.16) 34.6deg 36deg);
+    }
+    .wheel-rotor::after {
+      content: ""; position: absolute; inset: 0; border-radius: 50%; z-index: 1; pointer-events: none;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.12) 0%, transparent 55%, rgba(0, 0, 0, 0.34) 100%);
+    }
+    .wheel-label {
+      position: absolute; left: 50%; top: 50%; width: 0; height: 0; z-index: 2;
+      transform: rotate(var(--a)) translateY(calc(var(--wheel-size) * -0.35));
+    }
+    .wheel-label b {
+      position: absolute; left: -29px; top: -12px; width: 58px; height: 24px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 950; line-height: 1; color: #ffffff;
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+      transform: rotate(calc(var(--a) * -1));
+    }
+    .wheel-label b small {
+      font-size: 7px; font-weight: 800; letter-spacing: 0.5px; color: #d7e4ff; margin-top: 2px;
+    }
+    .wheel-hub {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 74px; height: 74px; border-radius: 50%; z-index: 3;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 35% 28%, #1d3a56, #0a1220 72%);
+      border: 2px solid rgba(0, 229, 168, 0.8);
+      box-shadow: 0 0 24px rgba(0, 229, 168, 0.42), 0 10px 22px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255,255,255,0.25);
+      color: #fde047;
+    }
+    .wheel-hub svg { width: 22px; height: 22px; display: block; }
+    .wheel-hub span { font-size: 8.5px; font-weight: 900; letter-spacing: 0.8px; color: #eaf6ff; margin-top: 1px; }
+    .wheel-pointer {
+      position: absolute; left: 50%; top: -8px; transform: translateX(-50%); z-index: 4;
+      width: 0; height: 0;
+      border-left: 12px solid transparent; border-right: 12px solid transparent;
+      border-top: 26px solid #fde047;
+      filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.85));
+    }
+    .wheel-result {
+      display: none; margin: 2px 0 12px; padding: 12px; border-radius: 18px; text-align: center;
+      background: linear-gradient(160deg, rgba(0, 229, 168, 0.16), rgba(109, 93, 252, 0.14));
+      border: 1px solid rgba(0, 229, 168, 0.45);
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .wheel-result.show { display: block; animation: viewIn 0.35s var(--ease) both; }
+    .wheel-result-label { font-size: 10px; letter-spacing: 0.6px; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+    .wheel-result-amt { font-size: 25px; font-weight: 950; color: #fde047; margin: 2px 0; text-shadow: 0 0 22px rgba(250, 204, 21, 0.45); }
+    .wheel-result-amt.pop { animation: pricePop 0.4s var(--ease); }
+    .wheel-result-note { font-size: 11.5px; color: var(--accent-2); font-weight: 800; }
+    .wheel-timer { text-align: center; font-size: 12px; font-weight: 800; color: var(--muted); margin-top: 10px; }
+    .wheel-timer.open { color: var(--accent-2); }
+    .wheel-rules { text-align: center; font-size: 10.5px; color: var(--muted); margin-top: 6px; line-height: 1.45; }
+
     .dock {
       position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
       width: min(444px, calc(100% - 16px));
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px;
       padding: 7px 5px; border-radius: 28px;
       background: linear-gradient(160deg, rgba(22, 30, 46, 0.92), rgba(9, 13, 21, 0.96));
       border: 1px solid rgba(255, 255, 255, 0.16);
@@ -860,6 +967,11 @@
     .dock button .ico svg { width: 21px; height: 21px; display: block; }
     .dock button.active { color: #ffffff; transform: translateY(-14px); }
     .dock button.active .ico { color: var(--accent-2); transform: scale(1.1); filter: drop-shadow(0 0 10px rgba(0, 229, 168, 0.65)); }
+    .dock button .dock-dot {
+      position: absolute; top: 6px; right: 12px; width: 8px; height: 8px; border-radius: 50%;
+      background: #ff4d6d; box-shadow: 0 0 10px #ff4d6d; display: none;
+    }
+    .dock button .dock-dot.show { display: block; animation: pulse 1.6s ease-in-out infinite; }
 
     body.keyboard-open .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 140%); }
     body.keyboard-open .packs-grid, body.keyboard-open .hero { opacity: 0.38; transition: opacity 0.2s ease; }
@@ -1149,6 +1261,12 @@
         </button>
       </div>
 
+      <button class="wheel-promo" type="button" onclick="goTab('wheel')">
+        <span class="wheel-promo-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3.6 8.5l16.8 7M20.4 8.5 3.6 15.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg></span>
+        <span><strong>Чархи бахт — 1 тоб ройгон</strong><small>Ҳар рӯз то 2 TJS ба баланс · Имконияти имрӯз</small></span>
+        <span class="wheel-promo-go">Тоб диҳед →</span>
+      </button>
+
       <div class="hero" id="heroBanner">
         <h2>Лайкҳои худкор барои Free Fire</h2>
         <p>200 лайк дар як рӯз · 24/7 · Назорати зиндаи фармоиш</p>
@@ -1187,6 +1305,48 @@
           <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
         </form>
         <div id="statusBox" class="result-box" style="display:none;"></div>
+      </div>
+    </section>
+
+    <section id="tab-wheel" class="view">
+      <div class="wheel-head">
+        <div class="wheel-title">Чархи бахт</div>
+        <div class="wheel-sub">1 тоб ройгон дар 24 соат · Ҷоиза ба баланс илова мешавад</div>
+      </div>
+
+      <div class="card wheel-card">
+        <div class="wheel-stage">
+          <div class="wheel-ring">
+            <div class="wheel-outer"></div>
+            <div class="wheel-rotor" id="wheelRotor">
+              <span class="wheel-label" style="--a:18deg"><b>0.10<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:54deg"><b>0.20<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:90deg"><b>0.10<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:126deg"><b>0.50<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:162deg"><b>0.10<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:198deg"><b>0.20<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:234deg"><b>2.00<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:270deg"><b>0.15<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:306deg"><b>0.30<small>TJS</small></b></span>
+              <span class="wheel-label" style="--a:342deg"><b>0.15<small>TJS</small></b></span>
+            </div>
+            <div class="wheel-hub">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2 4.6 13.6h6.2L9.6 22l8.8-11.8h-6.3z"/></svg>
+              <span>ТОБ</span>
+            </div>
+            <div class="wheel-pointer"></div>
+          </div>
+        </div>
+
+        <div class="wheel-result" id="wheelResult">
+          <div class="wheel-result-label" id="wheelResultLabel">Тӯҳфаи шумо</div>
+          <div class="wheel-result-amt" id="wheelResultAmt">+0.50 TJS</div>
+          <div class="wheel-result-note" id="wheelResultNote">Ба баланси шумо илова шуд ✓</div>
+        </div>
+
+        <button class="btn wheel-btn" id="wheelSpinBtn" type="button" onclick="spinWheel()" disabled>Санҷида истодаем...</button>
+        <div class="wheel-timer" id="wheelTimer">Ҳолат санҷида мешавад...</div>
+        <div class="wheel-rules">Ҳар корбар як тоб дар 24 соат. Ҷоиза фавран ба баланси шумо илова мешавад ва барои харидани пакетҳо истифода мешавад.</div>
       </div>
     </section>
 
@@ -1386,6 +1546,7 @@
   <nav class="dock" id="mainDock">
     <div class="dock-orb" id="dockOrb"></div>
     <button class="active" data-tab="shop" onclick="goTab('shop')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9.5 21v-6h5v6"/></svg></span><span>Дӯкон</span></button>
+    <button data-tab="wheel" onclick="goTab('wheel')"><span class="dock-dot" id="wheelDot"></span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3.6 8.5l16.8 7M20.4 8.5 3.6 15.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg></span><span>Тӯҳфа</span></button>
     <button data-tab="balance" onclick="goTab('balance')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="3.2"/><path d="M3 10.2h18"/><path d="M16.5 14.8h1.5"/></svg></span><span>Баланс</span></button>
     <button data-tab="orders" onclick="goTab('orders')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8.2 12 3.4 3 8.2v7.6l9 4.8 9-4.8z"/><path d="M3 8.2 12 13l9-4.8"/><path d="M12 13v7.5"/></svg></span><span>Фармоиш</span></button>
     <button data-tab="receipts" onclick="goTab('receipts')"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span>Чекҳо</span></button>
@@ -1528,6 +1689,7 @@
       document.body.classList.remove("auth-locked");
       applySavedEmailBalance(profile.email);
       loadUserProfile();
+      refreshWheel();
       requestAnimationFrame(syncDockOrb);
     }
     function logoutAccount() {
@@ -2067,6 +2229,7 @@
       if (name === "receipts") { renderReceiptsList(); syncCloudState(); }
       if (name === "stats") { renderStats(); syncCloudState(); }
       if (name === "balance") { loadUserProfile(); restoreActiveTopup(); }
+      if (name === "wheel") { refreshWheel(); }
       document.getElementById("quickBuyBar")?.classList.toggle("show", name === "shop");
       tg?.HapticFeedback?.selectionChanged?.();
     }
@@ -2524,9 +2687,187 @@
       } catch (_) {}
     }
 
+    const WHEEL_PRIZES = [0.10, 0.20, 0.10, 0.50, 0.10, 0.20, 2.00, 0.15, 0.30, 0.15];
+    const WHEEL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+    const wheelState = { canSpin: false, nextSpinAt: 0, offset: 0, spinning: false, loading: false, loaded: false, fetching: false };
+    let wheelTimerId = null;
+    let wheelRotorDeg = 0;
+    let wheelRotorMod = 0;
+
+    function wheelNow() { return Date.now() + (wheelState.offset || 0); }
+
+    function formatWheelLeft(ms) {
+      const total = Math.max(0, Math.ceil(ms / 1000));
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      return [h, m, s].map(n => String(n).padStart(2, "0")).join(":");
+    }
+
+    function setWheelDot(show) {
+      document.getElementById("wheelDot")?.classList.toggle("show", !!show);
+    }
+
+    function showWheelResult(prize, note, label) {
+      const box = document.getElementById("wheelResult");
+      if (!box) return;
+      document.getElementById("wheelResultLabel").textContent = label || "Тӯҳфаи шумо";
+      const amt = document.getElementById("wheelResultAmt");
+      amt.textContent = `+${Number(prize || 0).toFixed(2)} TJS`;
+      document.getElementById("wheelResultNote").textContent = note || "Ба баланси шумо илова шуд ✓";
+      box.classList.remove("show");
+      void box.offsetWidth;
+      box.classList.add("show");
+      amt.classList.remove("pop");
+      void amt.offsetWidth;
+      amt.classList.add("pop");
+    }
+
+    function updateWheelBalance(bal) {
+      const n = Number(bal);
+      if (!Number.isFinite(n)) return;
+      const b = cleanTjs(n);
+      document.getElementById("topBal").textContent = `${b} TJS`;
+      document.getElementById("bigBal").textContent = `${b} TJS`;
+      lastKnownBalance = b;
+    }
+
+    function tickWheelTimer() {
+      const btn = document.getElementById("wheelSpinBtn");
+      const timerEl = document.getElementById("wheelTimer");
+      if (!btn || !timerEl) return;
+      if (wheelState.spinning || wheelState.loading || !wheelState.loaded) return;
+      if (wheelState.canSpin) {
+        btn.disabled = false;
+        btn.textContent = "Тоб додан — ройгон";
+        timerEl.textContent = "Имконият кушода аст — тоб диҳед!";
+        timerEl.classList.add("open");
+        setWheelDot(true);
+        return;
+      }
+      const left = wheelState.nextSpinAt - wheelNow();
+      timerEl.classList.remove("open");
+      setWheelDot(false);
+      if (left <= 0) {
+        wheelState.canSpin = true;
+        tickWheelTimer();
+        refreshWheel();
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = `Тоби навбатӣ: ${formatWheelLeft(left)}`;
+      timerEl.textContent = `Тоби навбатӣ баъди ${formatWheelLeft(left)}`;
+    }
+
+    function startWheelTicker() {
+      clearInterval(wheelTimerId);
+      wheelTimerId = setInterval(tickWheelTimer, 1000);
+      tickWheelTimer();
+    }
+
+    async function refreshWheel() {
+      const initData = tg?.initData || "";
+      const btn = document.getElementById("wheelSpinBtn");
+      const timerEl = document.getElementById("wheelTimer");
+      if (!initData) {
+        if (btn) { btn.disabled = true; btn.textContent = "Тоб додан — ройгон"; }
+        if (timerEl) timerEl.textContent = "Аз дохили Telegram кушоед.";
+        return;
+      }
+      if (wheelState.fetching) return;
+      wheelState.fetching = true;
+      try {
+        const res = await fetch("/api/wheel", { cache: "no-store", headers: { "x-telegram-init-data": initData } });
+        const data = await res.json();
+        if (!data.ok) {
+          if (btn) { btn.disabled = true; btn.textContent = "Тоб додан — ройгон"; }
+          if (timerEl) timerEl.textContent = "Ҳолатро санҷида нашуд. Аз нав кӯшиш кунед.";
+          return;
+        }
+        wheelState.offset = Number(data.serverNow || Date.now()) - Date.now();
+        wheelState.canSpin = !!data.canSpin;
+        wheelState.nextSpinAt = Number(data.nextSpinAt || 0);
+        wheelState.loaded = true;
+        if (!data.canSpin && Number(data.lastPrize || 0) > 0) {
+          showWheelResult(data.lastPrize, "Тӯҳфаи охирин — ба баланс илова шудааст ✓", "Тӯҳфаи охирин");
+        }
+        startWheelTicker();
+      } catch (_) {
+        if (timerEl) timerEl.textContent = "Пайвастшавӣ нест. Аз нав кӯшиш кунед.";
+      } finally {
+        wheelState.fetching = false;
+      }
+    }
+
+    async function spinWheel() {
+      if (wheelState.loading || wheelState.spinning || !wheelState.canSpin) return;
+      const initData = tg?.initData || "";
+      if (!initData) { alert("Аз дохили Telegram кушоед."); return; }
+      const btn = document.getElementById("wheelSpinBtn");
+      const timerEl = document.getElementById("wheelTimer");
+      wheelState.loading = true;
+      btn.disabled = true;
+      btn.textContent = "Дар ҳоли тоб...";
+      if (timerEl) { timerEl.classList.remove("open"); timerEl.textContent = "Тӯҳфа муайян карда мешавад..."; }
+      setWheelDot(false);
+      document.getElementById("wheelResult")?.classList.remove("show");
+      tg?.HapticFeedback?.impactOccurred?.("medium");
+      let data;
+      try {
+        const res = await fetch("/api/wheel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
+          body: JSON.stringify({ initData }),
+        });
+        data = await res.json();
+      } catch (err) {
+        wheelState.loading = false;
+        if (timerEl) timerEl.textContent = "Пайвастшавӣ нест. Аз нав кӯшиш кунед.";
+        tickWheelTimer();
+        return;
+      }
+      wheelState.loading = false;
+      if (!data || !data.ok) {
+        if (data?.serverNow) wheelState.offset = Number(data.serverNow) - Date.now();
+        if (data?.nextSpinAt) { wheelState.nextSpinAt = Number(data.nextSpinAt); wheelState.canSpin = false; }
+        if (data?.balanceTjs !== undefined) updateWheelBalance(data.balanceTjs);
+        if (timerEl && data?.code === "COOLDOWN") timerEl.textContent = data.error || "Имрӯз шумо аллакай тоб додаед.";
+        startWheelTicker();
+        return;
+      }
+      wheelState.spinning = true;
+      wheelState.canSpin = false;
+      wheelState.offset = Number(data.serverNow || Date.now()) - Date.now();
+      wheelState.nextSpinAt = Number(data.nextSpinAt || (wheelNow() + WHEEL_COOLDOWN_MS));
+      btn.disabled = true;
+      btn.textContent = "Чарх метобад...";
+      if (timerEl) timerEl.textContent = "Чарх метобад...";
+      const idx = ((Number(data.index) || 0) % WHEEL_PRIZES.length + WHEEL_PRIZES.length) % WHEEL_PRIZES.length;
+      const sectorCenter = idx * 36 + 18;
+      const jitter = Math.random() * 14 - 7;
+      const targetMod = ((360 - sectorCenter + jitter) % 360 + 360) % 360;
+      const add = ((targetMod - wheelRotorMod) % 360 + 360) % 360;
+      wheelRotorMod = targetMod;
+      wheelRotorDeg += 360 * 6 + add;
+      const rotor = document.getElementById("wheelRotor");
+      rotor?.classList.add("spinning");
+      if (rotor) rotor.style.transform = `rotate(${wheelRotorDeg}deg)`;
+      setTimeout(() => {
+        wheelState.spinning = false;
+        const prize = Number(data.prize ?? WHEEL_PRIZES[idx] ?? 0);
+        showWheelResult(prize, "Ба баланси шумо илова шуд ✓", "Тӯҳфаи шумо");
+        updateWheelBalance(data.balanceTjs);
+        playPackSound("vip");
+        tg?.HapticFeedback?.notificationOccurred?.("success");
+        startWheelTicker();
+        loadUserProfile();
+      }, 5300);
+    }
+
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         loadUserProfile();
+        refreshWheel();
       }
     });
     window.addEventListener("focus", () => {
@@ -2542,6 +2883,7 @@
     loadUserProfile();
     renderReceiptsList();
     restoreActiveTopup();
+    refreshWheel();
     syncSoundToggleUI();
     setTimeout(syncDockOrb, 60);
 
