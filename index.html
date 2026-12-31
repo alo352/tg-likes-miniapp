@@ -1113,6 +1113,42 @@
     .deliver-pills { display: flex; justify-content: center; gap: 8px; margin: 14px 0 16px; flex-wrap: wrap; }
     .deliver-pills span { font-size: 11px; font-weight: 800; padding: 6px 11px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); color: #dbe5ff; }
     .deliver-pills span.hi { color: var(--accent-2); border-color: rgba(0, 229, 168, 0.45); background: rgba(0, 229, 168, 0.12); }
+
+    /* Referral / diamonds */
+    .quick-link.ref-cta {
+      grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 11px;
+      border-color: rgba(56, 189, 248, 0.5);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(109, 93, 252, 0.2));
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    }
+    .quick-link.ref-cta .ref-ico {
+      font-size: 26px; line-height: 1; margin: 0; flex: 0 0 auto;
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.65)); animation: refGem 2.2s ease-in-out infinite;
+    }
+    @keyframes refGem { 0%, 100% { transform: translateY(0) rotate(-5deg); } 50% { transform: translateY(-3px) rotate(5deg); } }
+    .quick-link.ref-cta .ref-cta-txt { min-width: 0; text-align: left; }
+    .quick-link.ref-cta b { display: block; font-size: 14px; font-weight: 950; }
+    .quick-link.ref-cta small { display: block; margin-top: 2px; }
+    .ref-hero { display: flex; align-items: center; gap: 12px; margin-bottom: 13px; }
+    .ref-gem {
+      width: 52px; height: 52px; border-radius: 18px; display: grid; place-items: center; font-size: 27px; flex: 0 0 auto;
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.35), rgba(109, 93, 252, 0.35));
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 10px 24px rgba(56, 189, 248, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+    .ref-title { font-size: 20px; font-weight: 950; }
+    .ref-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+    .ref-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 13px; }
+    .ref-stat { text-align: center; padding: 10px 6px; border-radius: 16px; background: #06090f; border: 1px solid var(--border); }
+    .ref-stat b { display: block; font-size: 21px; font-weight: 950; color: #38bdf8; text-shadow: 0 0 18px rgba(56, 189, 248, 0.4); }
+    .ref-stat small { font-size: 10px; color: var(--muted); font-weight: 700; }
+    .ref-link-box { display: flex; align-items: center; gap: 8px; padding: 10px 11px; border-radius: 16px; background: #06090f; border: 1px solid rgba(56, 189, 248, 0.4); margin-bottom: 11px; }
+    .ref-link-text { flex: 1; min-width: 0; font-size: 11.5px; font-weight: 700; color: #dbe5ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ref-note { font-size: 10.5px; color: var(--muted); line-height: 1.5; margin-top: 10px; text-align: center; }
+    .ref-invited { display: grid; gap: 8px; }
+    .ref-inv-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--border); font-size: 12.5px; font-weight: 800; }
+    .ref-inv-row small { color: var(--muted); font-weight: 700; font-size: 10.5px; }
+    .ref-inv-row b { color: #38bdf8; white-space: nowrap; }
   </style>
 </head>
 <body class="auth-locked">
@@ -1220,6 +1256,7 @@
         <div class="profile-stats">
           <div class="profile-stat"><b id="profileLikes">0</b><small>дил</small></div>
           <div class="profile-stat"><b id="profileOrders">0</b><small>фармоиш</small></div>
+          <div class="profile-stat"><b id="profileDiamonds">0</b><small>алмаз</small></div>
         </div>
         <div class="profile-live"><span class="live-dot"></span><span id="profileLive">Омори шумо зинда</span></div>
       </div>
@@ -1507,6 +1544,10 @@
       </div>
 
       <div class="quick-links">
+        <button class="quick-link ref-cta" type="button" onclick="goTab('referral')">
+          <span class="ref-ico">💎</span>
+          <div class="ref-cta-txt"><b>Алмаз 😱</b><small>Даъвати дӯстон · 13 алмаз барои ҳар як дӯст</small></div>
+        </button>
         <button class="quick-link" type="button" onclick="goTab('receipts')"><span>🧾</span>Чекҳои тасдиқшуда<small>Таърихи пардохтҳо</small></button>
         <button class="quick-link" type="button" onclick="goTab('stats')"><span>📊</span>График ва омор<small>Лайкҳо ва фармоишҳо</small></button>
       </div>
@@ -1685,6 +1726,41 @@
         <button class="btn" style="margin-top:12px;" type="button" onclick="openSupport()">Тамос бо дастгирӣ (@parnetka)</button>
       </div>
     </section>
+
+    <section id="tab-referral" class="view">
+      <button class="back-link" type="button" onclick="goTab('balance')">← Бозгашт ба баланс</button>
+      <div class="card">
+        <div class="ref-hero">
+          <div class="ref-gem">💎</div>
+          <div>
+            <div class="ref-title">Алмаз 😱</div>
+            <div class="ref-sub">Барои ҳар як дӯсти даъватшуда 13 алмаз барои Free Fire</div>
+          </div>
+        </div>
+
+        <div class="ref-stats">
+          <div class="ref-stat"><b id="refDiamonds">0</b><small>алмаз</small></div>
+          <div class="ref-stat"><b id="refCount">0</b><small>реферал</small></div>
+          <div class="ref-stat"><b>+13</b><small>барои дӯст</small></div>
+        </div>
+
+        <label>Линки рефералии шумо</label>
+        <div class="ref-link-box">
+          <div class="ref-link-text" id="refLinkText">—</div>
+          <button class="copy-btn" id="refCopyBtn" type="button" onclick="copyReferralLink()">Нусха</button>
+        </div>
+
+        <button class="btn" type="button" onclick="shareReferralLink()">📨 Даъват кардани дӯстон</button>
+        <div class="ref-note" id="refNote">
+          Ҳар як одам, ки ба линки шумо ворид шавад ва мини-аппро кушояд, ба шумо 1 реферал ва 13 алмаз меорад. Ҳар корбар танҳо як бор ҳисоб мешавад.
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="font-weight:800;margin-bottom:10px;">Дӯстони даъватшуда</div>
+        <div class="ref-invited" id="refInvitedList"><div class="empty-msg">Ҳоло реферал нест.</div></div>
+      </div>
+    </section>
   </main>
 
   <div class="quick-buy-bar show" id="quickBuyBar">
@@ -1859,6 +1935,8 @@
       touchVisitStreak();
       loadUserProfile();
       refreshWheel();
+      registerPendingReferral();
+      loadReferralStats();
       requestAnimationFrame(syncDockOrb);
     }
     function logoutAccount() {
@@ -2445,6 +2523,9 @@
       const ordersEl = document.getElementById("profileOrders");
       if (likesEl) likesEl.textContent = totalLikes.toLocaleString();
       if (ordersEl) ordersEl.textContent = String(orders.length);
+      const cachedRef = JSON.parse(localStorage.getItem(`ff_referral_${info.id || "guest"}`) || "null");
+      const profDiamonds = document.getElementById("profileDiamonds");
+      if (profDiamonds) profDiamonds.textContent = String(Number(cachedRef?.diamonds || 0));
       const live = document.getElementById("profileLive");
       if (live) {
         live.textContent = todayLikes > 0
@@ -2455,6 +2536,138 @@
         likesEl.classList.remove("pop"); void likesEl.offsetWidth; likesEl.classList.add("pop");
       }
       lastProfileLikes = totalLikes;
+    }
+
+    const REFERRAL_BONUS_DIAMONDS = 13;
+    const referral = { registering: false };
+
+    function escHtml(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function getReferralIdFromUrl() {
+      let raw = "";
+      try {
+        raw = new URLSearchParams(window.location.search).get("ref") || "";
+      } catch (_) {}
+      if (!raw) {
+        const sp = String(tg?.initDataUnsafe?.start_param || "");
+        const m = sp.match(/(\d{3,20})/);
+        raw = m ? m[1] : "";
+      }
+      return String(raw).replace(/\D/g, "");
+    }
+
+    function capturePendingReferral() {
+      const ref = getReferralIdFromUrl();
+      if (!ref) return;
+      const ownId = String(tg?.initDataUnsafe?.user?.id || "");
+      if (ownId && ref === ownId) return;
+      try { localStorage.setItem("ff_pending_ref", ref); } catch (_) {}
+    }
+
+    async function registerPendingReferral() {
+      if (referral.registering) return;
+      const pending = localStorage.getItem("ff_pending_ref") || "";
+      if (!pending) return;
+      const initData = tg?.initData || "";
+      const ownId = String(tg?.initDataUnsafe?.user?.id || "");
+      if (!initData || !ownId) return;
+      if (pending === ownId) { localStorage.removeItem("ff_pending_ref"); return; }
+      referral.registering = true;
+      try {
+        const res = await fetch("/api/referral", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
+          body: JSON.stringify({ initData, ref: pending }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (data.ok) {
+          localStorage.removeItem("ff_pending_ref");
+          if (data.recorded) tg?.HapticFeedback?.notificationOccurred?.("success");
+        }
+      } catch (_) {}
+      finally { referral.registering = false; }
+    }
+
+    const REFERRAL_BOT_USERNAME = "Parnetkashop_bot";
+
+    function referralLinkFor(id) {
+      if (!id) return "";
+      return `https://t.me/${REFERRAL_BOT_USERNAME}?startapp=ref_${encodeURIComponent(id)}`;
+    }
+
+    function renderReferralStats(stats) {
+      const tgId = tg?.initDataUnsafe?.user?.id || "";
+      const link = referralLinkFor(tgId);
+      const linkEl = document.getElementById("refLinkText");
+      if (linkEl) linkEl.textContent = link || "Аз дохили Telegram кушоед";
+      const diamonds = Number(stats?.diamonds || 0);
+      const count = Number(stats?.referrals || 0);
+      const dEl = document.getElementById("refDiamonds");
+      const cEl = document.getElementById("refCount");
+      const pEl = document.getElementById("profileDiamonds");
+      if (dEl) dEl.textContent = String(diamonds);
+      if (cEl) cEl.textContent = String(count);
+      if (pEl) pEl.textContent = String(diamonds);
+      const listEl = document.getElementById("refInvitedList");
+      if (!listEl) return;
+      const invited = Array.isArray(stats?.invited) ? stats.invited : [];
+      if (!invited.length) {
+        listEl.innerHTML = `<div class="empty-msg">Ҳоло реферал нест. Линкро ба дӯстон фиристед!</div>`;
+        return;
+      }
+      listEl.innerHTML = invited.map(x => `
+        <div class="ref-inv-row">
+          <div><span style="color:#fff;">${escHtml(x.name || ("Корбар №" + (x.id || "")))}</span><br><small>${x.at ? formatNowDate(x.at) : ""}</small></div>
+          <div><b>+${REFERRAL_BONUS_DIAMONDS} 💎</b></div>
+        </div>
+      `).join("");
+    }
+
+    async function loadReferralStats() {
+      const tgId = tg?.initDataUnsafe?.user?.id || "";
+      const cacheKey = `ff_referral_${tgId || "guest"}`;
+      const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
+      renderReferralStats(cached || { diamonds: 0, referrals: 0, invited: [] });
+      const initData = tg?.initData || "";
+      if (!initData || !tgId) return;
+      try {
+        const res = await fetch("/api/referral", { cache: "no-store", headers: { "x-telegram-init-data": initData } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+        const stats = {
+          diamonds: Number(data.diamonds || 0),
+          referrals: Number(data.referrals || 0),
+          invited: Array.isArray(data.invited) ? data.invited : [],
+        };
+        try { localStorage.setItem(cacheKey, JSON.stringify(stats)); } catch (_) {}
+        renderReferralStats(stats);
+      } catch (_) {}
+    }
+
+    function copyReferralLink() {
+      const link = referralLinkFor(tg?.initDataUnsafe?.user?.id || "");
+      if (!link) { alert("Аз дохили Telegram кушоед."); return; }
+      navigator.clipboard?.writeText?.(link).catch(() => null);
+      const btn = document.getElementById("refCopyBtn");
+      if (btn) {
+        btn.textContent = "Нусха шуд ✓";
+        btn.classList.add("copied");
+        setTimeout(() => { btn.textContent = "Нусха"; btn.classList.remove("copied"); }, 1600);
+      }
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+    }
+
+    function shareReferralLink() {
+      const link = referralLinkFor(tg?.initDataUnsafe?.user?.id || "");
+      if (!link) { alert("Аз дохили Telegram кушоед."); return; }
+      const text = "🎁 Ҳар як дӯст 13 алмаз барои Free Fire меорад! Ба линки ман ворид шав:";
+      const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`;
+      if (tg?.openTelegramLink) tg.openTelegramLink(shareUrl);
+      else window.open(shareUrl, "_blank");
+      tg?.HapticFeedback?.impactOccurred?.("medium");
     }
 
     function playSuccessJingle() {
@@ -2613,7 +2826,7 @@
       dismissKeyboard();
       document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
       document.getElementById(`tab-${name}`)?.classList.add("active");
-      const dockMap = { receipts: "balance", stats: "balance" };
+      const dockMap = { receipts: "balance", stats: "balance", referral: "balance" };
       const dockTab = dockMap[name] || name;
       document.querySelectorAll(".dock button").forEach(b => b.classList.toggle("active", b.dataset.tab === dockTab));
       requestAnimationFrame(syncDockOrb);
@@ -2623,6 +2836,7 @@
       if (name === "stats") { renderStats(); syncCloudState(); }
       if (name === "balance") { loadUserProfile(); restoreActiveTopup(); }
       if (name === "wheel") { refreshWheel(); }
+      if (name === "referral") { loadReferralStats(); syncCloudState(); }
       document.getElementById("quickBuyBar")?.classList.toggle("show", name === "shop");
       tg?.HapticFeedback?.selectionChanged?.();
     }
@@ -3270,6 +3484,8 @@
         touchVisitStreak();
         loadUserProfile();
         refreshWheel();
+        registerPendingReferral();
+        loadReferralStats();
       }
     });
     window.addEventListener("focus", () => {
@@ -3288,6 +3504,7 @@
       document.getElementById("authGate").classList.remove("show");
       document.body.classList.remove("auth-locked");
     }
+    capturePendingReferral();
     decoratePacks();
     renderProfile();
     touchVisitStreak();
@@ -3295,6 +3512,8 @@
     renderReceiptsList();
     restoreActiveTopup();
     refreshWheel();
+    registerPendingReferral();
+    loadReferralStats();
     syncSoundToggleUI();
     setTimeout(syncDockOrb, 60);
 
