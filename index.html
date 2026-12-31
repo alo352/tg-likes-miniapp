@@ -1162,6 +1162,91 @@
       background: rgba(0, 229, 168, 0.12); border: 1px solid rgba(0, 229, 168, 0.45);
       color: var(--accent-2); font-size: 12px; font-weight: 800; line-height: 1.5;
     }
+
+    /* Marketing extras */
+    .profile-badge {
+      font-size: 9px; font-weight: 900; padding: 3px 8px; border-radius: 999px;
+      background: rgba(250, 204, 21, 0.14); border: 1px solid rgba(250, 204, 21, 0.4);
+      color: #fde047; white-space: nowrap;
+    }
+    .invite-cta {
+      width: 100%; display: flex; align-items: center; gap: 11px; margin-bottom: 11px;
+      padding: 14px 15px; border-radius: 20px; border: 1px solid rgba(0, 229, 168, 0.5);
+      background: linear-gradient(135deg, rgba(0, 229, 168, 0.22), rgba(56, 189, 248, 0.16));
+      color: var(--text); cursor: pointer; text-align: left;
+      box-shadow: 0 12px 26px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      transition: transform 0.16s var(--ease);
+    }
+    .invite-cta:active { transform: scale(0.98); }
+    .invite-cta-ico { font-size: 28px; line-height: 1; filter: drop-shadow(0 0 12px rgba(0, 229, 168, 0.6)); animation: refGem 2.2s ease-in-out infinite; }
+    .invite-cta-txt { flex: 1; min-width: 0; }
+    .invite-cta-txt b { display: block; font-size: 15px; font-weight: 950; }
+    .invite-cta-txt small { display: block; margin-top: 2px; font-size: 10.5px; font-weight: 700; color: #cfeee4; }
+    .invite-cta-go { font-size: 20px; font-weight: 900; color: var(--accent-2); }
+    .daily-timer {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 11px; padding: 11px 13px; border-radius: 18px;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      background: linear-gradient(135deg, rgba(250, 204, 21, 0.16), rgba(249, 115, 22, 0.1));
+    }
+    .dt-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+    .dt-ico { font-size: 20px; }
+    .dt-left b { display: block; font-size: 12.5px; font-weight: 950; color: #fde047; }
+    .dt-left small { display: block; font-size: 10px; color: #f5e9c8; font-weight: 700; margin-top: 1px; }
+    .dt-code {
+      display: inline-block; padding: 1px 6px; border-radius: 7px; background: rgba(0, 0, 0, 0.45);
+      border: 1px dashed rgba(250, 204, 21, 0.7); color: #fff; font-weight: 950; cursor: pointer;
+    }
+    .dt-clock {
+      font-size: 15px; font-weight: 950; color: #fff; font-variant-numeric: tabular-nums;
+      white-space: nowrap; text-shadow: 0 0 14px rgba(250, 204, 21, 0.5);
+    }
+    .live-buyers {
+      display: none; align-items: center; gap: 9px; margin-bottom: 11px; padding: 10px 13px;
+      border-radius: 16px; border: 1px solid var(--border); background: var(--card-2); overflow: hidden;
+    }
+    .lb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 10px var(--accent-2); flex: 0 0 auto; animation: livePulse 1.4s ease-in-out infinite; }
+    @keyframes livePulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+    .lb-text { min-width: 0; flex: 1; font-size: 11.5px; font-weight: 800; color: #dbe5ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lb-text b { color: var(--accent-2); }
+    .lb-text.flip { animation: lbFlip 0.45s var(--ease); }
+    @keyframes lbFlip { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
+    .mkt-card { margin-bottom: 13px; padding: 13px 14px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); }
+    .mkt-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 9px; }
+    .mkt-head b { font-size: 13.5px; font-weight: 950; }
+    .mkt-head small { font-size: 10px; color: var(--muted); font-weight: 800; }
+    .top-buyers { display: grid; gap: 7px; }
+    .tb-row { display: flex; align-items: center; gap: 9px; padding: 8px 10px; border-radius: 13px; background: #06090f; border: 1px solid var(--border); font-size: 12px; font-weight: 800; }
+    .tb-rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 950; background: rgba(255, 255, 255, 0.08); flex: 0 0 auto; }
+    .tb-row.top1 .tb-rank { background: linear-gradient(135deg, #fde047, #f59e0b); color: #1b1300; }
+    .tb-row.top2 .tb-rank { background: linear-gradient(135deg, #e2e8f0, #94a3b8); color: #0b1220; }
+    .tb-row.top3 .tb-rank { background: linear-gradient(135deg, #fdba74, #c2410c); color: #1b0b00; }
+    .tb-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tb-likes { color: #38bdf8; font-weight: 950; white-space: nowrap; }
+    .savings-body { font-size: 12px; line-height: 1.5; color: #dbe5ff; font-weight: 700; }
+    .savings-body b { color: var(--accent-2); }
+    .savings-body .old { text-decoration: line-through; color: var(--muted); }
+    .promo-row { display: flex; gap: 8px; margin-top: 4px; }
+    .promo-row input {
+      flex: 1; min-width: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(250, 204, 21, 0.45);
+      background: #06090f; color: #fff; font-size: 13px; font-weight: 900; font-family: inherit;
+      letter-spacing: 1px; text-transform: uppercase; outline: none;
+    }
+    .promo-row input:focus { border-color: #fde047; box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.16); }
+    .promo-btn {
+      padding: 0 16px; border-radius: 14px; border: 1px solid rgba(250, 204, 21, 0.5);
+      background: rgba(250, 204, 21, 0.16); color: #fde047; font-size: 12px; font-weight: 950; cursor: pointer; font-family: inherit;
+    }
+    .promo-msg { margin-top: 8px; font-size: 11px; font-weight: 800; text-align: center; line-height: 1.45; }
+    .promo-msg.ok { color: var(--accent-2); }
+    .promo-msg.err { color: #ff8fa3; }
+    .heart-burst { position: fixed; inset: 0; pointer-events: none; z-index: 90; overflow: hidden; }
+    .heart-burst span { position: absolute; bottom: 10%; font-size: 24px; opacity: 0; animation: heartUp 1.7s ease-out forwards; }
+    @keyframes heartUp {
+      0% { opacity: 0; transform: translateY(0) scale(0.5); }
+      15% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-72vh) scale(1.35) rotate(var(--rot, 0deg)); }
+    }
   </style>
 </head>
 <body class="auth-locked">
@@ -1264,6 +1349,7 @@
           <div class="profile-lvl">
             <span class="profile-lvl-badge" id="profileLevel">Навомӯз</span>
             <span class="profile-id" id="profileId">ID: —</span>
+            <span class="profile-badge" id="profileBadge">🌱 Навомӯз</span>
           </div>
         </div>
         <div class="profile-stats">
@@ -1272,6 +1358,28 @@
           <div class="profile-stat"><b id="profileDiamonds">0</b><small>алмаз</small></div>
         </div>
         <div class="profile-live"><span class="live-dot"></span><span id="profileLive">Омори шумо зинда</span></div>
+      </div>
+
+      <button class="invite-cta" type="button" onclick="goTab('referral')">
+        <span class="invite-cta-ico">🎁</span>
+        <span class="invite-cta-txt"><b>Дӯстамро даъват кунам</b><small>13 💎 барои ҳар як дӯст · 10 дӯст = 130 💎</small></span>
+        <span class="invite-cta-go">→</span>
+      </button>
+
+      <div class="daily-timer" id="dailyTimer">
+        <div class="dt-left">
+          <span class="dt-ico">⚡</span>
+          <div>
+            <b>Тахфифи имрӯза: −7%</b>
+            <small>Рамзи <span class="dt-code" onclick="useDailyPromo()">DAILY</span> · то соати 24:00</small>
+          </div>
+        </div>
+        <div class="dt-clock" id="dailyTimerClock">00:00:00</div>
+      </div>
+
+      <div class="live-buyers" id="liveBuyersCard">
+        <span class="lb-dot"></span>
+        <div class="lb-text" id="liveBuyersText">Одамоне, ки ҳоло хариданд…</div>
       </div>
 
       <div class="packs-header">
@@ -1454,6 +1562,16 @@
         </button>
       </div>
 
+      <div class="mkt-card" id="savingsCard">
+        <div class="mkt-head"><b>🧮 Ҳисобкунаки фоида</b><small id="savingsPackLabel">200 лайк</small></div>
+        <div class="savings-body" id="savingsText">Интихоб кунед, то фоидаро бинед.</div>
+      </div>
+
+      <div class="mkt-card" id="topBuyersCard" style="display:none;">
+        <div class="mkt-head"><b>🏆 Топ харидорони ҳафта</b><small>5 беҳтарин</small></div>
+        <div class="top-buyers" id="topBuyersList"></div>
+      </div>
+
       <button class="wheel-promo" type="button" onclick="goTab('wheel')">
         <span class="wheel-promo-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M3.6 8.5l16.8 7M20.4 8.5 3.6 15.5"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/></svg></span>
         <span><strong>Чархи бахт — 1 тоб ройгон</strong><small>Ҳар рӯз то 2 TJS ба баланс · Имконияти имрӯз</small></span>
@@ -1495,6 +1613,11 @@
             </div>
             <input id="paymentInfo" enterkeyhint="done" placeholder="Лутфан @ ник худро нависед" required />
           </div>
+          <div class="promo-row">
+            <input id="promoInput" type="text" placeholder="Промокод (масалан DAILY)" autocomplete="off" maxlength="20" />
+            <button class="promo-btn" id="promoApplyBtn" type="button" onclick="applyPromo()">Татбиқ</button>
+          </div>
+          <div class="promo-msg" id="promoMsg" style="display:none;"></div>
           <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
         </form>
         <div id="statusBox" class="result-box" style="display:none;"></div>
@@ -1818,6 +1941,7 @@
       <button class="btn deliver-btn" type="button" onclick="closeDeliverOverlay()">Олиҷаноб! 🎉</button>
     </div>
   </div>
+  <div class="heart-burst" id="heartBurst" aria-hidden="true"></div>
 <script>
     const PAY_REQUISITES = {
       alif: { name: "Alif", label: "Рақами корти Alif:", number: "4444888816473593" },
@@ -2281,8 +2405,8 @@
 
       document.getElementById("activePackBadge").textContent = `${likes.toLocaleString()} лайк`;
       document.getElementById("qbTitle").textContent = `${likes.toLocaleString()} лайк · ${days} рӯз`;
+      refreshSelectedDisplay();
       const qbSub = document.getElementById("qbSub");
-      qbSub.textContent = `${price.toFixed(2)} TJS`;
       qbSub.classList.remove("pop");
       void qbSub.offsetWidth;
       qbSub.classList.add("pop");
@@ -2523,6 +2647,29 @@
       return "Навомӯз";
     }
 
+    function buyerBadgeFor(ordersCount, refCount) {
+      if (ordersCount >= 10) return "👑 Харидори тиллоӣ";
+      if (ordersCount >= 3) return "🥈 Харидори нуқрагӣ";
+      if (ordersCount >= 1) return "🥉 Харидори аввалин";
+      if (refCount >= 5) return "💎 Дӯсти содиқ";
+      if (refCount >= 1) return "🤝 Дӯсти нав";
+      return "🌱 Навомӯз";
+    }
+
+    function updateProfileBadge(ordersCount, refCount) {
+      const el = document.getElementById("profileBadge");
+      if (!el) return;
+      let orders = ordersCount;
+      if (orders == null) orders = JSON.parse(localStorage.getItem("ff_orders") || "[]").length;
+      let refs = refCount;
+      if (refs == null) {
+        const info = getTgUserInfo();
+        const cachedRef = JSON.parse(localStorage.getItem(`ff_referral_${info.id || "guest"}`) || "null");
+        refs = Number(cachedRef?.referrals || 0);
+      }
+      el.textContent = buyerBadgeFor(Number(orders || 0), Number(refs || 0));
+    }
+
     let lastProfileLikes = null;
     function renderProfile() {
       const info = getTgUserInfo();
@@ -2550,6 +2697,7 @@
       const cachedRef = JSON.parse(localStorage.getItem(`ff_referral_${info.id || "guest"}`) || "null");
       const profDiamonds = document.getElementById("profileDiamonds");
       if (profDiamonds) profDiamonds.textContent = String(Number(cachedRef?.diamonds || 0));
+      updateProfileBadge(orders.length, Number(cachedRef?.referrals || 0));
       const live = document.getElementById("profileLive");
       if (live) {
         live.textContent = todayLikes > 0
@@ -2634,6 +2782,7 @@
       if (dEl) dEl.textContent = String(diamonds);
       if (cEl) cEl.textContent = String(count);
       if (pEl) pEl.textContent = String(diamonds);
+      updateProfileBadge(null, count);
       renderWithdrawUi(stats);
       const listEl = document.getElementById("refInvitedList");
       if (!listEl) return;
@@ -2772,6 +2921,173 @@
       tg?.HapticFeedback?.impactOccurred?.("medium");
     }
 
+    /* ===== Marketing: promo, timer, live buyers, top buyers, savings, hearts ===== */
+    const PROMO_CODES_CLIENT = { FF5: 5, FF10: 10, DAILY: 7 };
+    let promoState = { code: "", percent: 0 };
+
+    function discountedPrice(price, percent) {
+      return Math.round(Number(price || 0) * (100 - Number(percent || 0)) / 100 * 100) / 100;
+    }
+
+    function selectedFinalPrice() {
+      return discountedPrice(selectedPriceNum, promoState.percent);
+    }
+
+    function refreshSelectedDisplay() {
+      const finalP = selectedFinalPrice();
+      const qbSub = document.getElementById("qbSub");
+      if (qbSub) qbSub.textContent = promoState.percent
+        ? `${finalP.toFixed(2)} TJS (−${promoState.percent}%)`
+        : `${Number(selectedPriceNum).toFixed(2)} TJS`;
+      renderSavings();
+    }
+
+    function setPromoMsg(text, kind) {
+      const msg = document.getElementById("promoMsg");
+      if (!msg) return;
+      if (!text) { msg.style.display = "none"; msg.textContent = ""; return; }
+      msg.style.display = "block";
+      msg.textContent = text;
+      msg.className = `promo-msg ${kind || "ok"}`;
+    }
+
+    function applyPromo(silentCode) {
+      const input = document.getElementById("promoInput");
+      const raw = String(typeof silentCode === "string" ? silentCode : (input?.value || "")).trim().toUpperCase();
+      if (!raw) { setPromoMsg("Рамзро нависед.", "err"); return; }
+      const pct = PROMO_CODES_CLIENT[raw];
+      if (!pct) {
+        promoState = { code: "", percent: 0 };
+        setPromoMsg("Рамз нодуруст аст ё мӯҳлаташ гузашт.", "err");
+        refreshSelectedDisplay();
+        return;
+      }
+      promoState = { code: raw, percent: pct };
+      if (input) input.value = raw;
+      setPromoMsg(`Рамз қабул шуд: −${pct}%. Нархи пакети интихобшуда: ${selectedFinalPrice().toFixed(2)} TJS`, "ok");
+      playPackSound("vip");
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+      refreshSelectedDisplay();
+    }
+
+    function useDailyPromo() {
+      const input = document.getElementById("promoInput");
+      if (input) input.value = "DAILY";
+      applyPromo();
+      scrollToOrderForm();
+    }
+
+    function renderSavings() {
+      const el = document.getElementById("savingsText");
+      const label = document.getElementById("savingsPackLabel");
+      if (!el) return;
+      const base = Math.round(Number(selectedLikes || 200) * 0.01 * 100) / 100;
+      const pct = promoState.percent || 0;
+      const finalP = selectedFinalPrice();
+      const save = Math.max(0, Math.round((base - finalP) * 100) / 100);
+      const savePct = base > 0 ? Math.round((save / base) * 100) : 0;
+      if (label) label.textContent = `${Number(selectedLikes || 0).toLocaleString()} лайк`;
+      if (save <= 0) {
+        el.innerHTML = `Пакети <b>${Number(selectedLikes || 0).toLocaleString()} лайк</b> — <b>${finalP.toFixed(2)} TJS</b>. 200 лайк = 2.00 TJS. Пакетҳои калон фоидаи бештар медиҳанд.`;
+        return;
+      }
+      el.innerHTML = `Аз <span class="old">${base.toFixed(2)} TJS</span> — <b>${finalP.toFixed(2)} TJS</b>. Шумо сарфа мекунед: <b>${save.toFixed(2)} TJS (${savePct}%)</b>${pct ? ` · рамз ${escHtml(promoState.code)} −${pct}%` : ""}.`;
+    }
+
+    function tickDailyTimer() {
+      const clock = document.getElementById("dailyTimerClock");
+      if (!clock) return;
+      const now = new Date();
+      const end = new Date(now);
+      end.setHours(24, 0, 0, 0);
+      const left = Math.max(0, end.getTime() - now.getTime());
+      const h = Math.floor(left / 3600000);
+      const m = Math.floor((left % 3600000) / 60000);
+      const s = Math.floor((left % 60000) / 1000);
+      clock.textContent = [h, m, s].map(n => String(n).padStart(2, "0")).join(":");
+    }
+
+    function timeAgoTg(ts) {
+      const mins = Math.max(0, Math.round((Date.now() - Number(ts || 0)) / 60000));
+      if (mins < 1) return "ҳозир";
+      if (mins < 60) return `${mins} дақиқа пеш`;
+      const h = Math.floor(mins / 60);
+      if (h < 24) return `${h} соат пеш`;
+      return `${Math.floor(h / 24)} рӯз пеш`;
+    }
+
+    function renderTopBuyers(list) {
+      const card = document.getElementById("topBuyersCard");
+      const box = document.getElementById("topBuyersList");
+      if (!card || !box) return;
+      if (!list.length) { card.style.display = "none"; return; }
+      card.style.display = "";
+      box.innerHTML = list.map((u, i) => `
+        <div class="tb-row${i < 3 ? ` top${i + 1}` : ""}">
+          <span class="tb-rank">${i + 1}</span>
+          <span class="tb-name">${escHtml(u.name || "Корбар")}</span>
+          <span class="tb-likes">${Number(u.likes || 0).toLocaleString()} дил</span>
+        </div>
+      `).join("");
+    }
+
+    let liveBuyerTimer = null;
+    let liveBuyerIdx = 0;
+    let liveBuyerItems = [];
+
+    function renderLiveBuyerLine() {
+      const textEl = document.getElementById("liveBuyersText");
+      if (!textEl || !liveBuyerItems.length) return;
+      const it = liveBuyerItems[liveBuyerIdx % liveBuyerItems.length];
+      textEl.innerHTML = `<b>${escHtml(it.name || "Корбар")}</b> ${escHtml(timeAgoTg(it.at))} <b>${Number(it.likes || 0).toLocaleString()} дил</b> харид ✅`;
+      textEl.classList.remove("flip");
+      void textEl.offsetWidth;
+      textEl.classList.add("flip");
+      liveBuyerIdx++;
+    }
+
+    function startLiveBuyers(list) {
+      const card = document.getElementById("liveBuyersCard");
+      if (!card) return;
+      if (!list.length) { card.style.display = "none"; return; }
+      liveBuyerItems = list;
+      liveBuyerIdx = 0;
+      card.style.display = "flex";
+      renderLiveBuyerLine();
+      if (liveBuyerTimer) clearInterval(liveBuyerTimer);
+      liveBuyerTimer = setInterval(renderLiveBuyerLine, 4000);
+    }
+
+    async function loadShopSocial() {
+      const initData = tg?.initData || "";
+      if (!initData) return;
+      try {
+        const res = await fetch("/api/order?social=1", { cache: "no-store", headers: { "x-telegram-init-data": initData } });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.ok) return;
+        renderTopBuyers(Array.isArray(data.topBuyers) ? data.topBuyers : []);
+        startLiveBuyers(Array.isArray(data.recent) ? data.recent : []);
+      } catch (_) {}
+    }
+
+    function burstHearts(count = 16) {
+      const box = document.getElementById("heartBurst");
+      if (!box || box.childElementCount > 40) return;
+      const icons = ["❤️", "💖", "💎", "🔥", "✨"];
+      for (let i = 0; i < count; i++) {
+        const s = document.createElement("span");
+        s.textContent = icons[Math.floor(Math.random() * icons.length)];
+        s.style.left = `${8 + Math.random() * 84}%`;
+        s.style.bottom = `${5 + Math.random() * 15}%`;
+        s.style.fontSize = `${18 + Math.random() * 18}px`;
+        s.style.animationDelay = `${Math.random() * 0.45}s`;
+        s.style.setProperty("--rot", `${Math.round(Math.random() * 90 - 45)}deg`);
+        box.appendChild(s);
+        setTimeout(() => s.remove(), 2400);
+      }
+    }
+
     function playSuccessJingle() {
       if (soundMuted) return;
       const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -2875,6 +3191,7 @@
       overlay.setAttribute("aria-hidden", "false");
       document.body.style.overflow = "hidden";
       requestAnimationFrame(() => fireConfetti());
+      burstHearts(12);
       playSuccessJingle();
       tg?.HapticFeedback?.notificationOccurred?.("success");
       tg?.HapticFeedback?.impactOccurred?.("heavy");
@@ -3230,12 +3547,14 @@
             daysTotal: selectedDays,
             priceTjs: selectedPriceNum,
             price: selectedPrice,
+            promoCode: promoState.code,
           }),
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "Хатои фармоиш");
         renderOrder(data.order);
         pollStatus(data.orderId);
+        burstHearts();
         loadUserProfile();
         tg?.HapticFeedback?.notificationOccurred?.("success");
       } catch (err) {
@@ -3588,6 +3907,7 @@
         refreshWheel();
         registerPendingReferral();
         loadReferralStats();
+        loadShopSocial();
       }
     });
     window.addEventListener("focus", () => {
@@ -3609,6 +3929,10 @@
     capturePendingReferral();
     decoratePacks();
     renderProfile();
+    refreshSelectedDisplay();
+    tickDailyTimer();
+    setInterval(tickDailyTimer, 1000);
+    loadShopSocial();
     touchVisitStreak();
     loadUserProfile();
     renderReceiptsList();
