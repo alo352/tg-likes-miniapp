@@ -23,8 +23,67 @@ const PACKAGE_PRICES = [
   { likes: 200, days: 1, price: 2 },
 ];
 
+const PROMO_CODES = {
+  FF5: { code: "FF5", percent: 5 },
+  FF10: { code: "FF10", percent: 10 },
+  DAILY: { code: "DAILY", percent: 7 },
+};
+
+function resolvePromo(raw) {
+  const key = String(raw || "").trim().toUpperCase();
+  return PROMO_CODES[key] || null;
+}
+
+function publicName(o) {
+  const uname = String(o.username || "").trim().replace(/^@/, "");
+  if (uname) return "@" + uname;
+  const id = String(o.tgId || "");
+  return id ? "Корбар №" + id.slice(-4) : "Корбар";
+}
+
 function roundMoney(v) {
   return Math.round(Number(v || 0) * 100) / 100;
+}
+
+async function handleSocial(req, res) {
+  try {
+    const tgUser = getVerifiedTgUser(req);
+    if (!tgUser?.id) {
+      return res.status(401).json({ ok: false, error: "Unauthorized" });
+    }
+    const db = getDb();
+    const snap = await db.ref("orders").limitToLast(400).get();
+    const all = snap.exists() ? Object.values(snap.val()).filter(Boolean) : [];
+    const okStatus = new Set(["approved", "active", "completed"]);
+    const valid = all.filter((o) => okStatus.has(String(o.status || "")));
+    const now = Date.now();
+    const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+    const byUser = new Map();
+    valid.forEach((o) => {
+      if (Number(o.createdAt || 0) < weekAgo) return;
+      const key = String(o.tgId || o.username || o.uid || "anon");
+      const cur = byUser.get(key) || { name: publicName(o), likes: 0, orders: 0 };
+      cur.likes += Number(o.likesCount || 0);
+      cur.orders += 1;
+      byUser.set(key, cur);
+    });
+    const topBuyers = Array.from(byUser.values())
+      .sort((a, b) => b.likes - a.likes)
+      .slice(0, 5);
+    const dayAgo = now - 24 * 60 * 60 * 1000;
+    const recent = valid
+      .filter((o) => Number(o.createdAt || 0) >= dayAgo)
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+      .slice(0, 12)
+      .map((o) => ({
+        name: publicName(o),
+        likes: Number(o.likesCount || 0),
+        at: Number(o.createdAt || 0),
+      }));
+    return res.status(200).json({ ok: true, topBuyers, recent, serverNow: now });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message || "Server error" });
+  }
 }
 
 function parseLikesCount(packageText = "", rawLikes = null) {
@@ -118,6 +177,9 @@ async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === "GET") {
+    return handleSocial(req, res);
+  }
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
@@ -142,8 +204,12 @@ export default async function handler(req, res) {
     }
 
     const parsedLikes = parseLikesCount(body.packageText, body.likesCount);
-    const { likesCount, daysTotal, totalLikes, priceTjs } = resolvePackage(parsedLikes);
-    const packageText = `${likesCount} лайк • ${daysTotal}р. — ${priceTjs.toFixed(2)} с.`;
+    const { likesCount, daysTotal, totalLikes, priceTjs: basePriceTjs } = resolvePackage(parsedLikes);
+    const promo = resolvePromo(body.promoCode);
+    const discountPercent = promo ? promo.percent : 0;
+    const promoCode = promo ? promo.code : "";
+    const priceTjs = discountPercent ? roundMoney(basePriceTjs * (100 - discountPercent) / 100) : basePriceTjs;
+    const packageText = `${likesCount} лайк • ${daysTotal}р. — ${priceTjs.toFixed(2)} с.${promoCode ? ` (рамз ${promoCode} −${discountPercent}%)` : ""}`;
 
     const db = getDb();
     const userRef = db.ref(`users/${tgId}`);
@@ -198,6 +264,9 @@ export default async function handler(req, res) {
       daysTotal,
       totalLikes,
       priceTjs,
+      basePriceTjs,
+      promoCode,
+      discountPercent,
       price: `${priceTjs.toFixed(2)} с.`,
       status: "processing",
       createdAt,
