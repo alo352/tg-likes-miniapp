@@ -23,15 +23,39 @@ const PACKAGE_PRICES = [
   { likes: 200, days: 1, price: 2 },
 ];
 
+const PROMO_USER_LIMIT = 50;
+
 const PROMO_CODES = {
-  FF5: { code: "FF5", percent: 5 },
-  FF10: { code: "FF10", percent: 10 },
-  DAILY: { code: "DAILY", percent: 7 },
+  DAILY: { code: "DAILY", percent: 12, limit: PROMO_USER_LIMIT },
 };
 
 function resolvePromo(raw) {
   const key = String(raw || "").trim().toUpperCase();
   return PROMO_CODES[key] || null;
+}
+
+async function claimPromoSlot(db, code, tgId, limit) {
+  const ref = db.ref(`promoUses/${code}`);
+  let allowed = false;
+  const tx = await ref.transaction((curr) => {
+    const map = curr && typeof curr === "object" ? curr : {};
+    if (map[tgId]) { allowed = true; return map; }
+    if (Object.keys(map).length >= limit) { allowed = false; return; }
+    allowed = true;
+    return { ...map, [tgId]: Date.now() };
+  });
+  return allowed && tx.committed;
+}
+
+async function getPromoLeft(db, promo) {
+  try {
+    const snap = await db.ref(`promoUses/${promo.code}`).get();
+    const map = snap.exists() ? snap.val() : {};
+    const used = map && typeof map === "object" ? Object.keys(map).length : 0;
+    return Math.max(0, promo.limit - used);
+  } catch (_) {
+    return promo.limit;
+  }
 }
 
 function publicName(o) {
@@ -80,7 +104,18 @@ async function handleSocial(req, res) {
         likes: Number(o.likesCount || 0),
         at: Number(o.createdAt || 0),
       }));
-    return res.status(200).json({ ok: true, topBuyers, recent, serverNow: now });
+    return res.status(200).json({
+      ok: true,
+      topBuyers,
+      recent,
+      serverNow: now,
+      promo: {
+        code: PROMO_CODES.DAILY.code,
+        percent: PROMO_CODES.DAILY.percent,
+        limit: PROMO_CODES.DAILY.limit,
+        left: await getPromoLeft(db, PROMO_CODES.DAILY),
+      },
+    });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Server error" });
   }
@@ -230,6 +265,27 @@ export default async function handler(req, res) {
       });
     }
 
+    if (promo && roundMoney(userSnap.val()?.balanceTjs || 0) < priceTjs) {
+      const curBal = roundMoney(userSnap.val()?.balanceTjs || 0);
+      return res.status(403).json({
+        ok: false,
+        code: "NO_BALANCE",
+        error: `Баланс нокифоя аст: даркор ${priceTjs} TJS, доред ${curBal} TJS.`,
+      });
+    }
+
+    if (promo) {
+      const slotOk = await claimPromoSlot(db, promoCode, tgId, promo.limit);
+      if (!slotOk) {
+        return res.status(403).json({
+          ok: false,
+          code: "PROMO_LIMIT",
+          promoLeft: 0,
+          error: `Рамзи ${promoCode} пур шуд: лимити ${promo.limit} нафар тамом шуд. Бе рамз фармоиш диҳед.`,
+        });
+      }
+    }
+
     const tx = await userRef.transaction((curr) => {
       if (!curr) return curr;
       const curBal = roundMoney(curr.balanceTjs || 0);
@@ -348,7 +404,7 @@ export default async function handler(req, res) {
       }).catch(() => null);
     }
 
-    return res.status(200).json({ ok: true, orderId, order: finalOrder });
+    return res.status(200).json({ ok: true, orderId, order: finalOrder, promoLeft: await getPromoLeft(db, PROMO_CODES.DAILY) });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message || "Server error" });
   }
