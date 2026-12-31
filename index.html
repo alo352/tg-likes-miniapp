@@ -990,7 +990,7 @@
     /* Profile card */
     .profile-card {
       position: relative; overflow: hidden;
-      display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 11px;
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px;
       padding: 13px 14px 11px; margin-bottom: 13px; border-radius: 24px;
       background: linear-gradient(150deg, rgba(37, 99, 235, 0.34), rgba(109, 93, 252, 0.26) 55%, rgba(0, 229, 168, 0.2));
       border: 1px solid rgba(109, 93, 252, 0.52);
@@ -1008,17 +1008,18 @@
       background: linear-gradient(145deg, #00e5a8, #38bdf8); background-size: cover; background-position: center;
       box-shadow: 0 8px 20px rgba(0, 229, 168, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.3);
     }
-    .profile-name { font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; }
+    .profile-name { font-size: 15px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
     .profile-lvl { display: flex; align-items: center; gap: 6px; margin-top: 3px; flex-wrap: wrap; }
     .profile-lvl-badge {
       font-size: 9.5px; font-weight: 900; padding: 2.5px 8px; border-radius: 999px; color: #1b1300;
       background: linear-gradient(135deg, #fde047, #f59e0b); box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
     }
     .profile-id { font-size: 10.5px; color: #dbe5ff; font-weight: 700; opacity: 0.85; }
-    .profile-stats { display: flex; gap: 12px; text-align: right; }
-    .profile-stat b { display: block; font-size: 15px; font-weight: 950; color: #fff; line-height: 1.1; }
+    .profile-stats { display: flex; gap: 8px; text-align: right; flex: 0 0 auto; }
+    .profile-stat { white-space: nowrap; }
+    .profile-stat b { display: block; font-size: 14px; font-weight: 950; color: #fff; line-height: 1.1; }
     .profile-stat b.pop { animation: pricePop 0.35s var(--ease); }
-    .profile-stat small { font-size: 9.5px; color: #dbe5ff; font-weight: 700; opacity: 0.85; }
+    .profile-stat small { font-size: 9px; color: #dbe5ff; font-weight: 700; opacity: 0.85; }
     .profile-live {
       grid-column: 1 / -1; display: flex; align-items: center; gap: 6px;
       font-size: 10.5px; font-weight: 800; color: var(--accent-2);
@@ -1149,6 +1150,18 @@
     .ref-inv-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card-2); border: 1px solid var(--border); font-size: 12.5px; font-weight: 800; }
     .ref-inv-row small { color: var(--muted); font-weight: 700; font-size: 10.5px; }
     .ref-inv-row b { color: #38bdf8; white-space: nowrap; }
+    .ref-withdraw-head { font-size: 15px; font-weight: 950; margin-bottom: 6px; }
+    .ref-id-input {
+      width: 100%; box-sizing: border-box; margin: 4px 0 10px; padding: 12px 14px;
+      border-radius: 14px; border: 1px solid rgba(56, 189, 248, 0.45);
+      background: #06090f; color: #fff; font-size: 14px; font-weight: 800; font-family: inherit; outline: none;
+    }
+    .ref-id-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18); }
+    .ref-withdraw-msg {
+      margin-top: 4px; padding: 11px 13px; border-radius: 14px; text-align: center;
+      background: rgba(0, 229, 168, 0.12); border: 1px solid rgba(0, 229, 168, 0.45);
+      color: var(--accent-2); font-size: 12px; font-weight: 800; line-height: 1.5;
+    }
   </style>
 </head>
 <body class="auth-locked">
@@ -1752,8 +1765,19 @@
 
         <button class="btn" type="button" onclick="shareReferralLink()">📨 Даъват кардани дӯстон</button>
         <div class="ref-note" id="refNote">
-          Ҳар як одам, ки ба линки шумо ворид шавад ва мини-аппро кушояд, ба шумо 1 реферал ва 13 алмаз меорад. Ҳар корбар танҳо як бор ҳисоб мешавад.
+          Ҳар як одам, ки ба линки шумо ворид шавад ва мини-аппро кушояд, ба шумо 1 реферал ва 13 алмаз меорад. Ҳар корбар танҳо як бор ҳисоб мешавад. Ҳангоми 10 реферал (130 💎) вывод кушода мешавад.
         </div>
+      </div>
+
+      <div class="card" id="refWithdrawCard" style="display:none;">
+        <div class="ref-withdraw-head">💎 Вывод алмаз</div>
+        <div class="ref-sub" id="refWithdrawHint">Шумо 10 реферал (130 💎) ҷамъ кардед. Айди худро нависед ва «Дархост додан»-ро пахш кунед.</div>
+        <div id="refWithdrawForm">
+          <label for="refGameId">Айди худро нависед</label>
+          <input class="ref-id-input" id="refGameId" type="text" inputmode="numeric" autocomplete="off" placeholder="Айди худро нависед" maxlength="20" />
+          <button class="btn" id="refWithdrawBtn" type="button" onclick="submitWithdrawRequest()">Дархост додан</button>
+        </div>
+        <div class="ref-withdraw-msg" id="refWithdrawMsg" style="display:none;"></div>
       </div>
 
       <div class="card">
@@ -2590,7 +2614,7 @@
       finally { referral.registering = false; }
     }
 
-    const REFERRAL_BOT_USERNAME = "Parnetkashop_bot";
+    const REFERRAL_BOT_USERNAME = "Htmllike_bot";
 
     function referralLinkFor(id) {
       if (!id) return "";
@@ -2610,6 +2634,7 @@
       if (dEl) dEl.textContent = String(diamonds);
       if (cEl) cEl.textContent = String(count);
       if (pEl) pEl.textContent = String(diamonds);
+      renderWithdrawUi(stats);
       const listEl = document.getElementById("refInvitedList");
       if (!listEl) return;
       const invited = Array.isArray(stats?.invited) ? stats.invited : [];
@@ -2629,7 +2654,7 @@
       const tgId = tg?.initDataUnsafe?.user?.id || "";
       const cacheKey = `ff_referral_${tgId || "guest"}`;
       const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-      renderReferralStats(cached || { diamonds: 0, referrals: 0, invited: [] });
+      renderReferralStats(cached || { diamonds: 0, referrals: 0, invited: [], canWithdraw: false, lastWithdrawal: null });
       const initData = tg?.initData || "";
       if (!initData || !tgId) return;
       try {
@@ -2641,10 +2666,87 @@
           diamonds: Number(data.diamonds || 0),
           referrals: Number(data.referrals || 0),
           invited: Array.isArray(data.invited) ? data.invited : [],
+          canWithdraw: !!data.canWithdraw,
+          withdrawMin: Number(data.withdrawMin || 10),
+          withdrawAmount: Number(data.withdrawAmount || 130),
+          withdrawCount: Number(data.withdrawCount || 0),
+          lastWithdrawal: data.lastWithdrawal || null,
         };
         try { localStorage.setItem(cacheKey, JSON.stringify(stats)); } catch (_) {}
         renderReferralStats(stats);
       } catch (_) {}
+    }
+
+    function renderWithdrawUi(stats) {
+      const card = document.getElementById("refWithdrawCard");
+      if (!card) return;
+      const can = !!stats?.canWithdraw;
+      const last = stats?.lastWithdrawal || null;
+      if (!can && !last) { card.style.display = "none"; return; }
+      card.style.display = "";
+      const form = document.getElementById("refWithdrawForm");
+      const msgEl = document.getElementById("refWithdrawMsg");
+      const hint = document.getElementById("refWithdrawHint");
+      if (can) {
+        if (form) form.style.display = "";
+        if (msgEl) { msgEl.style.display = "none"; msgEl.textContent = ""; }
+        const min = Number(stats?.withdrawMin || 10);
+        const amt = Number(stats?.withdrawAmount || 130);
+        if (hint) hint.textContent = `Шумо ${min} реферал (${amt} 💎) ҷамъ кардед. Айди худро нависед ва «Дархост додан»-ро пахш кунед.`;
+      } else {
+        if (form) form.style.display = "none";
+        if (hint) hint.textContent = "Дархости шумо қайд шудааст.";
+        if (msgEl) {
+          msgEl.style.display = "";
+          msgEl.textContent = "Дархости шумо ба админ равон карда шуд. Баъд аз 7 то 15 дақиқа алмаз ба балансатон гузаронида мешавад.";
+        }
+      }
+    }
+
+    const referralWithdraw = { sending: false };
+    async function submitWithdrawRequest() {
+      if (referralWithdraw.sending) return;
+      const input = document.getElementById("refGameId");
+      const gameId = String(input?.value || "").replace(/\D/g, "");
+      if (!/^\d{5,20}$/.test(gameId)) {
+        alert("Айди худро дуруст нависед (танҳо рақамҳо).");
+        input?.focus();
+        return;
+      }
+      const initData = tg?.initData || "";
+      if (!initData) { alert("Аз дохили Telegram кушоед."); return; }
+      const btn = document.getElementById("refWithdrawBtn");
+      const form = document.getElementById("refWithdrawForm");
+      const msgEl = document.getElementById("refWithdrawMsg");
+      const hint = document.getElementById("refWithdrawHint");
+      referralWithdraw.sending = true;
+      if (btn) { btn.disabled = true; btn.textContent = "Равон карда мешавад..."; }
+      try {
+        const res = await fetch("/api/referral", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-telegram-init-data": initData },
+          body: JSON.stringify({ initData, action: "withdraw", gameId }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!data.ok) {
+          alert(data.error || "Хато дар ирсоли дархост. Аз нав кӯшиш кунед.");
+          tg?.HapticFeedback?.notificationOccurred?.("error");
+          return;
+        }
+        if (form) form.style.display = "none";
+        if (hint) hint.textContent = "Дархости шумо қайд шудааст.";
+        if (msgEl) {
+          msgEl.style.display = "";
+          msgEl.textContent = "Дархости шумо ба админ равон карда шуд. Баъд аз 7 то 15 дақиқа алмаз ба балансатон гузаронида мешавад.";
+        }
+        tg?.HapticFeedback?.notificationOccurred?.("success");
+        loadReferralStats();
+      } catch (_) {
+        alert("Хато дар ирсоли дархост. Интернетро тафтиш кунед.");
+      } finally {
+        referralWithdraw.sending = false;
+        if (btn) { btn.disabled = false; btn.textContent = "Дархост додан"; }
+      }
     }
 
     function copyReferralLink() {
