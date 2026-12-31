@@ -1370,8 +1370,8 @@
         <div class="dt-left">
           <span class="dt-ico">⚡</span>
           <div>
-            <b>Тахфифи имрӯза: −7%</b>
-            <small>Рамзи <span class="dt-code" onclick="useDailyPromo()">DAILY</span> · то соати 24:00</small>
+            <b>Тахфифи имрӯза: −12%</b>
+            <small>Рамзи <span class="dt-code" onclick="useDailyPromo()">DAILY</span> · <span id="promoLeftInline">лимит: 50 нафар</span> · то соати 24:00</small>
           </div>
         </div>
         <div class="dt-clock" id="dailyTimerClock">00:00:00</div>
@@ -1618,6 +1618,7 @@
             <button class="promo-btn" id="promoApplyBtn" type="button" onclick="applyPromo()">Татбиқ</button>
           </div>
           <div class="promo-msg" id="promoMsg" style="display:none;"></div>
+          <div class="promo-left" id="promoLeftText" style="margin-top:6px;font-size:12px;color:#94a3b8;"></div>
           <button class="btn" id="submitBtn" type="submit">Фиристодани фармоиш</button>
         </form>
         <div id="statusBox" class="result-box" style="display:none;"></div>
@@ -2922,8 +2923,24 @@
     }
 
     /* ===== Marketing: promo, timer, live buyers, top buyers, savings, hearts ===== */
-    const PROMO_CODES_CLIENT = { FF5: 5, FF10: 10, DAILY: 7 };
+    const PROMO_CODES_CLIENT = { DAILY: 12 };
     let promoState = { code: "", percent: 0 };
+    let promoLeftInfo = { limit: 50, left: null };
+
+    function renderPromoLeft(left, limit) {
+      const lim = Number(limit ?? promoLeftInfo.limit) || 50;
+      const lft = left === null || left === undefined || !Number.isFinite(Number(left)) ? promoLeftInfo.left : Math.max(0, Number(left));
+      promoLeftInfo = { limit: lim, left: lft };
+      const txt = lft === null
+        ? `Рамзи DAILY: лимит ${lim} нафар`
+        : (lft > 0
+          ? `Рамзи DAILY: аз ${lim} нафар — ${lft} ҷой мондааст`
+          : `Рамзи DAILY: лимити ${lim} нафар тамом шуд`);
+      const a = document.getElementById("promoLeftText");
+      const b = document.getElementById("promoLeftInline");
+      if (a) a.textContent = txt;
+      if (b) b.textContent = lft === null ? `лимит: ${lim} нафар` : (lft > 0 ? `${lft} аз ${lim} ҷой мондааст` : `лимит тамом шуд`);
+    }
 
     function discountedPrice(price, percent) {
       return Math.round(Number(price || 0) * (100 - Number(percent || 0)) / 100 * 100) / 100;
@@ -2964,7 +2981,7 @@
       }
       promoState = { code: raw, percent: pct };
       if (input) input.value = raw;
-      setPromoMsg(`Рамз қабул шуд: −${pct}%. Нархи пакети интихобшуда: ${selectedFinalPrice().toFixed(2)} TJS`, "ok");
+      setPromoMsg(`Рамз қабул шуд: −${pct}%. ${promoLeftInfo.left > 0 ? `(${promoLeftInfo.left} ҷой аз ${promoLeftInfo.limit} монд)` : `Лимит: ${promoLeftInfo.limit} нафар.`} Нархи пакети интихобшуда: ${selectedFinalPrice().toFixed(2)} TJS`, "ok");
       playPackSound("vip");
       tg?.HapticFeedback?.notificationOccurred?.("success");
       refreshSelectedDisplay();
@@ -3068,6 +3085,10 @@
         if (!data.ok) return;
         renderTopBuyers(Array.isArray(data.topBuyers) ? data.topBuyers : []);
         startLiveBuyers(Array.isArray(data.recent) ? data.recent : []);
+        if (data.promo) {
+          if (data.promo.percent) PROMO_CODES_CLIENT.DAILY = Number(data.promo.percent);
+          renderPromoLeft(data.promo.left, data.promo.limit);
+        }
       } catch (_) {}
     }
 
@@ -3551,6 +3572,7 @@
           }),
         });
         const data = await res.json();
+        if (typeof data.promoLeft === "number") renderPromoLeft(data.promoLeft);
         if (!data.ok) throw new Error(data.error || "Хатои фармоиш");
         renderOrder(data.order);
         pollStatus(data.orderId);
