@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { getDb } from "./_firebase.js";
 import { getVerifiedTgUser } from "./_verifyInitData.js";
 
@@ -97,15 +98,13 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: "Айди худро дуруст нависед (танҳо рақамҳо)." });
       }
 
-      const [userSnap, wdSnap, logSnap] = await Promise.all([
+      const [userSnap, logSnap] = await Promise.all([
         db.ref(`users/${tgId}`).get(),
-        db.ref(`withdrawals/${tgId}`).get().catch(() => null),
         db.ref(`referralLog/${tgId}`).get().catch(() => null),
       ]);
       const user = userSnap.exists() ? (userSnap.val() || {}) : {};
       const referrals = Number(user.referralCount || 0);
-      const existing = wdSnap?.exists() ? Object.values(wdSnap.val() || {}).filter(Boolean) : [];
-      if (existing.length >= Math.floor(referrals / WITHDRAW_MIN_REFERRALS)) {
+      if (referrals < WITHDRAW_MIN_REFERRALS) {
         return res.status(400).json({
           ok: false,
           error: `Вывод ҳангоми ${WITHDRAW_MIN_REFERRALS} реферал (${WITHDRAW_DIAMONDS} алмаз) кушода мешавад.`,
@@ -130,7 +129,21 @@ export default async function handler(req, res) {
         })),
       };
 
-      await db.ref(`withdrawals/${tgId}`).push(record);
+      // Транзаксия: ду дархости ҳамзамон наметавонанд як рефералро дубора гиранд.
+      const wdRef = db.ref(`withdrawals/${tgId}`);
+      const wdKey = `wd_${now}_${crypto.randomBytes(3).toString("hex")}`;
+      const wdTx = await wdRef.transaction((curr) => {
+        const map = curr && typeof curr === "object" ? curr : {};
+        const count = Object.values(map).filter(Boolean).length;
+        if (count >= Math.floor(referrals / WITHDRAW_MIN_REFERRALS)) return;
+        return { ...map, [wdKey]: record };
+      });
+      if (!wdTx.committed) {
+        return res.status(400).json({
+          ok: false,
+          error: `Вывод ҳангоми ${WITHDRAW_MIN_REFERRALS} реферал (${WITHDRAW_DIAMONDS} алмаз) кушода мешавад.`,
+        });
+      }
 
       const botToken = (process.env.BOT_TOKEN || "").trim();
       const adminChatId = (process.env.ADMIN_CHAT_ID || "").trim();
@@ -157,6 +170,7 @@ export default async function handler(req, res) {
             parse_mode: "HTML",
             text,
           }),
+          signal: AbortSignal.timeout(10000),
         }).catch(() => null);
       }
 
