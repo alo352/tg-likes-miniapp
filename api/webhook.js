@@ -181,6 +181,22 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
+      if (topup.status === "approved") {
+        await callTelegram("sendMessage", {
+          chat_id: msg.chat.id,
+          text: "✅ Ин дархости пуркунӣ аллакай тасдиқ шудааст. Аксро аз нав фиристодан лозим нест.",
+        });
+        return res.status(200).json({ ok: true });
+      }
+
+      if (topup.status === "rejected") {
+        await callTelegram("sendMessage", {
+          chat_id: msg.chat.id,
+          text: "❌ Ин дархости пуркунӣ рад шудааст. Дар Mini App дархости нав кушоед.",
+        });
+        return res.status(200).json({ ok: true });
+      }
+
       if (topup.expiresAt && Date.now() > Number(topup.expiresAt)) {
         await callTelegram("sendMessage", {
           chat_id: msg.chat.id,
