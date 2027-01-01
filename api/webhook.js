@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { getDb } from "./_firebase.js";
 
 const DAILY_LIKE_QUOTA = 200;
@@ -13,19 +14,28 @@ function escapeHtml(v = "") {
 }
 
 function isAuthorizedAdmin(adminChatId, msgChatId, fromId) {
-  if (!adminChatId) return true;
+  if (!adminChatId) return false;
   return msgChatId === adminChatId || fromId === adminChatId;
 }
 
+// Нархҳо бояд бо PACKAGE_PRICES дар order.js мувофиқ бошанд.
 function getFallbackPriceTjs(likesCount) {
   const n = Number(likesCount || 200);
-  if (n >= 40000) return 280;
-  if (n >= 20000) return 150;
-  if (n >= 10000) return 80;
-  if (n >= 5000) return 42;
-  if (n >= 2500) return 22;
-  if (n >= 1000) return 9;
-  if (n >= 500) return 5;
+  if (n >= 40000) return 235.79;
+  if (n >= 30000) return 176.84;
+  if (n >= 24000) return 141.47;
+  if (n >= 20000) return 117.9;
+  if (n >= 13400) return 78.99;
+  if (n >= 10000) return 58.95;
+  if (n >= 6600) return 38.91;
+  if (n >= 5000) return 29.47;
+  if (n >= 3000) return 25.4;
+  if (n >= 2000) return 19;
+  if (n >= 1400) return 13.3;
+  if (n >= 1000) return 9.5;
+  if (n >= 800) return 7.6;
+  if (n >= 600) return 5.7;
+  if (n >= 400) return 3.8;
   return 2;
 }
 
@@ -36,7 +46,9 @@ async function callTelegram(method, payload) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!r) return null;
   return r.json().catch(() => null);
 }
 
@@ -57,6 +69,7 @@ async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
     try {
       const resp = await fetch(url.toString(), {
         headers: apiKey ? { "x-api-key": apiKey } : {},
+        signal: AbortSignal.timeout(15000),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok && !data.message && !data.error) {
@@ -116,11 +129,14 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(200).json({ ok: true });
 
   const webhookSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
-  if (webhookSecret) {
-    const gotSecret = String(req.headers["x-telegram-bot-api-secret-token"] || "");
-    if (gotSecret !== webhookSecret) {
-      return res.status(401).json({ ok: false, error: "Invalid webhook secret" });
-    }
+  if (!webhookSecret) {
+    return res.status(500).json({ ok: false, error: "TELEGRAM_WEBHOOK_SECRET is not set" });
+  }
+  const gotSecret = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+  const aSec = Buffer.from(gotSecret);
+  const bSec = Buffer.from(webhookSecret);
+  if (aSec.length !== bSec.length || !crypto.timingSafeEqual(aSec, bSec)) {
+    return res.status(401).json({ ok: false, error: "Invalid webhook secret" });
   }
 
   try {
@@ -290,6 +306,57 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true });
         }
 
+        // Маблағ аз дархости серверӣ (topups) гирифта мешавад, на аз формаи корбар.
+        let creditAmount = roundMoney(rcp.amount || 0);
+        let creditLimits = Math.floor(creditAmount);
+        if (rcp.topupId) {
+          const topupSnap = await db.ref(`topups/${rcp.topupId}`).get();
+          const topupData = topupSnap.exists() ? (topupSnap.val() || {}) : null;
+          if (!topupData) {
+            await callTelegram("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "Дархости пуркунӣ ёфт нашуд",
+              show_alert: true,
+            });
+            return res.status(200).json({ ok: true });
+          }
+          if (topupData.status === "approved") {
+            await callTelegram("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "Ин дархост аллакай тасдиқ шудааст",
+              show_alert: true,
+            });
+            return res.status(200).json({ ok: true });
+          }
+          if (topupData.status === "cancelled" || topupData.status === "rejected") {
+            await callTelegram("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "Ин дархост бекор шудааст — пул нагузашт",
+              show_alert: true,
+            });
+            return res.status(200).json({ ok: true });
+          }
+          if (String(topupData.tgId || "") !== String(rcp.userId || "")) {
+            await callTelegram("answerCallbackQuery", {
+              callback_query_id: cq.id,
+              text: "Дархост ба ин корбар мувофиқ нест",
+              show_alert: true,
+            });
+            return res.status(200).json({ ok: true });
+          }
+          creditAmount = roundMoney(topupData.amount || 0);
+          creditLimits = Number(topupData.limitsToAdd ?? Math.floor(creditAmount));
+        }
+
+        if (!rcp.userId || creditAmount <= 0) {
+          await callTelegram("answerCallbackQuery", {
+            callback_query_id: cq.id,
+            text: "Маълумоти чек нодуруст аст",
+            show_alert: true,
+          });
+          return res.status(200).json({ ok: true });
+        }
+
         const claimTx = await rcpRef.transaction((curr) => {
           if (!curr) return curr;
           if (curr.status === "approved" || curr.status === "rejected") return;
@@ -314,7 +381,8 @@ export default async function handler(req, res) {
           const base = curr || { tgId: String(rcp.userId), balanceTjs: 0, limits: 0, createdAt: now };
           return {
             ...base,
-            balanceTjs: roundMoney(Number(base.balanceTjs || 0) + amount),
+            balanceTjs: roundMoney(Number(base.balanceTjs || 0) + creditAmount),
+            limits: Number(base.limits || 0) + creditLimits,
             updatedAt: now,
           };
         });
@@ -333,6 +401,7 @@ export default async function handler(req, res) {
           status: "approved",
           approvedAt: now,
           approvedBy: fromId,
+          amount: creditAmount,
           updatedAt: now,
         });
 
@@ -345,16 +414,14 @@ export default async function handler(req, res) {
           });
         }
 
-        if (rcp.userId) {
-          await db.ref(`receipts/${rcp.userId}/${targetId}`).set({
-            topupId: rcp.topupId || "",
-            receiptNumber: targetId,
-            amount,
-            method: rcp.methodLabel || rcp.method || "Alif",
-            approvedAt: now,
-            status: "approved",
-          });
-        }
+        await db.ref(`receipts/${rcp.userId}/${targetId}`).set({
+          topupId: rcp.topupId || "",
+          receiptNumber: targetId,
+          amount: creditAmount,
+          method: rcp.methodLabel || rcp.method || "Alif",
+          approvedAt: now,
+          status: "approved",
+        });
 
         if (chatId && messageId) {
           const baseCaption = String(cq.message?.caption || cq.message?.text || "").slice(0, 880);
@@ -364,21 +431,19 @@ export default async function handler(req, res) {
             parse_mode: "HTML",
             [isMedia ? "caption" : "text"]:
               `${escapeHtml(baseCaption)}\n\n` +
-              `✅ <b>ТАСДИҚ ШУД</b> (+${amount.toFixed(2)} TJS)`,
+              `✅ <b>ТАСДИҚ ШУД</b> (+${creditAmount.toFixed(2)} TJS)`,
             reply_markup: { inline_keyboard: [] },
           });
         }
 
-        if (rcp.userId) {
-          await callTelegram("sendMessage", {
-            chat_id: rcp.userId,
-            parse_mode: "HTML",
-            text:
-              `✅ <b>Пардохти шумо тасдиқ шуд!</b>\n` +
-              `💰 Баланс: <b>+${amount.toFixed(2)} TJS</b>\n` +
-              `🆔 Рақам: <code>${escapeHtml(targetId)}</code>`,
-          });
-        }
+        await callTelegram("sendMessage", {
+          chat_id: rcp.userId,
+          parse_mode: "HTML",
+          text:
+            `✅ <b>Пардохти шумо тасдиқ шуд!</b>\n` +
+            `💰 Баланс: <b>+${creditAmount.toFixed(2)} TJS</b>\n` +
+            `🆔 Рақам: <code>${escapeHtml(targetId)}</code>`,
+        });
 
         await callTelegram("answerCallbackQuery", {
           callback_query_id: cq.id,
@@ -516,6 +581,10 @@ export default async function handler(req, res) {
       }
 
       const topup = snap.val();
+      if (!topup.tgId) {
+        await callTelegram("answerCallbackQuery", { callback_query_id: cq.id, text: "Дархост корбар надорад", show_alert: true });
+        return res.status(200).json({ ok: true });
+      }
       if (topup.status === "cancelled") {
         await callTelegram("answerCallbackQuery", {
           callback_query_id: cq.id,
