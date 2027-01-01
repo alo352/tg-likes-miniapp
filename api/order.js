@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { getDb } from "./_firebase.js";
 import { getVerifiedTgUser } from "./_verifyInitData.js";
 
@@ -58,11 +59,11 @@ async function getPromoLeft(db, promo) {
   }
 }
 
+// Номҳои корбарон дар рӯйхати ҷамъиятӣ пинҳон карда мешаванд.
 function publicName(o) {
-  const uname = String(o.username || "").trim().replace(/^@/, "");
-  if (uname) return "@" + uname;
-  const id = String(o.tgId || "");
-  return id ? "Корбар №" + id.slice(-4) : "Корбар";
+  const id = String(o.tgId || "").replace(/\D/g, "");
+  if (id) return "Корбар №" + id.slice(-4);
+  return "Корбар";
 }
 
 function roundMoney(v) {
@@ -156,6 +157,7 @@ async function sendLikesBatch(order, capLikes = DAILY_LIKE_QUOTA) {
     try {
       const resp = await fetch(url.toString(), {
         headers: apiKey ? { "x-api-key": apiKey } : {},
+        signal: AbortSignal.timeout(15000),
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok && !data.message && !data.error) {
@@ -274,18 +276,6 @@ export default async function handler(req, res) {
       });
     }
 
-    if (promo) {
-      const slotOk = await claimPromoSlot(db, promoCode, tgId, promo.limit);
-      if (!slotOk) {
-        return res.status(403).json({
-          ok: false,
-          code: "PROMO_LIMIT",
-          promoLeft: 0,
-          error: `Рамзи ${promoCode} пур шуд: лимити ${promo.limit} нафар тамом шуд. Бе рамз фармоиш диҳед.`,
-        });
-      }
-    }
-
     const tx = await userRef.transaction((curr) => {
       if (!curr) return curr;
       const curBal = roundMoney(curr.balanceTjs || 0);
@@ -298,7 +288,7 @@ export default async function handler(req, res) {
     });
 
     if (!tx.committed) {
-      const curBal = roundMoney(userSnap.val()?.balanceTjs || 0);
+      const curBal = roundMoney(tx.snapshot?.val()?.balanceTjs ?? userSnap.val()?.balanceTjs ?? 0);
       return res.status(403).json({
         ok: false,
         code: "NO_BALANCE",
@@ -306,7 +296,28 @@ export default async function handler(req, res) {
       });
     }
 
-    const orderId = Math.random().toString(16).slice(2, 10);
+    // Ҷои рамз пас аз гирифтани пул гирифта мешавад. Агар ҷой набошад, пул баргардонда мешавад.
+    if (promo) {
+      const slotOk = await claimPromoSlot(db, promoCode, tgId, promo.limit);
+      if (!slotOk) {
+        await userRef.transaction((curr) => {
+          if (!curr) return curr;
+          return {
+            ...curr,
+            balanceTjs: roundMoney(Number(curr.balanceTjs || 0) + priceTjs),
+            updatedAt: Date.now(),
+          };
+        });
+        return res.status(403).json({
+          ok: false,
+          code: "PROMO_LIMIT",
+          promoLeft: 0,
+          error: `Рамзи ${promoCode} пур шуд: лимити ${promo.limit} нафар тамом шуд. Бе рамз фармоиш диҳед.`,
+        });
+      }
+    }
+
+    const orderId = crypto.randomBytes(4).toString("hex");
     const createdAt = Date.now();
     const baseOrder = {
       id: orderId,
@@ -328,7 +339,19 @@ export default async function handler(req, res) {
       createdAt,
     };
 
-    await db.ref(`orders/${orderId}`).set(baseOrder);
+    try {
+      await db.ref(`orders/${orderId}`).set(baseOrder);
+    } catch (e) {
+      await userRef.transaction((curr) => {
+        if (!curr) return curr;
+        return {
+          ...curr,
+          balanceTjs: roundMoney(Number(curr.balanceTjs || 0) + priceTjs),
+          updatedAt: Date.now(),
+        };
+      });
+      throw e;
+    }
 
     const result = await sendLikesBatch(baseOrder, DAILY_LIKE_QUOTA);
     const status = result.ok ? "approved" : "failed";
