@@ -3,6 +3,14 @@ import { getDb } from "./_firebase.js";
 const DAILY_LIKE_QUOTA = 200;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+function escapeHtml(v = "") {
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 async function callTelegram(method, payload) {
   const botToken = (process.env.BOT_TOKEN || "").trim();
   if (!botToken) return null;
@@ -10,7 +18,9 @@ async function callTelegram(method, payload) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  });
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  if (!r) return null;
   return r.json().catch(() => null);
 }
 
@@ -261,7 +271,7 @@ async function processOrder(db, id, item, now) {
       text:
         `⚡ <b>Авто-лайк (рӯзи ${daysDone}/${daysTotal})</b>\n` +
         `🆔 UID: <code>${item.uid}</code>\n` +
-        `👤 Номи аккаунт: <b>${resApi.nickname || item.nickname || "—"}</b>\n` +
+        `👤 Номи аккаунт: <b>${escapeHtml(resApi.nickname || item.nickname || "—")}</b>\n` +
         `📊 Пеш аз лайк: <b>${resApi.likesBefore ?? "—"}</b>\n` +
         `✅ Имрӯз рафт: <b>+${resApi.likesGiven || added}</b>\n` +
         `📈 Ҳозира шуд: <b>${resApi.likesAfter ?? "—"}</b>\n` +
@@ -276,7 +286,10 @@ async function processOrder(db, id, item, now) {
 
 export default async function handler(req, res) {
   const secret = (process.env.CRON_SECRET || "").trim();
-  if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+  if (!secret) {
+    return res.status(500).json({ ok: false, error: "CRON_SECRET is not set" });
+  }
+  if (req.headers.authorization !== `Bearer ${secret}`) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
 
