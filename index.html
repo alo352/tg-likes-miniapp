@@ -2591,7 +2591,11 @@
           form.append("note", note);
           form.append("initData", tg?.initData || "");
 
-          const res = await fetch("/api/upload-receipt", { method: "POST", body: form });
+          const res = await fetch("/api/upload-receipt", {
+            method: "POST",
+            headers: { "x-telegram-init-data": tg?.initData || "" },
+            body: form,
+          });
           const data = await res.json();
           if (!res.ok || !data.ok) throw new Error(data.error || "Чек фиристода нашуд");
           if (activeTopup) { activeTopup.lastReceiptId = data.receiptId; persistActiveTopup(activeTopup); }
@@ -3361,7 +3365,7 @@
     async function checkTopupStatus(manual = false) {
       if (!activeTopup?.topupId) return;
       try {
-        const res = await fetch(`/api/topup-status?topupId=${encodeURIComponent(activeTopup.topupId)}`, { cache: "no-store" });
+        const res = await fetch(`/api/topup-status?topupId=${encodeURIComponent(activeTopup.topupId)}`, { cache: "no-store", headers: { "x-telegram-init-data": tg?.initData || "" } });
         if (!res.ok) return;
         const data = await res.json();
         if (!data.ok || !data.topup) return;
@@ -3392,8 +3396,8 @@
       try {
         const res = await fetch("/api/topup", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tgId, username, fullName, method: selectedMethod, amount, receipt }),
+          headers: { "Content-Type": "application/json", "x-telegram-init-data": tg?.initData || "" },
+          body: JSON.stringify({ initData: tg?.initData || "", tgId, username, fullName, method: selectedMethod, amount, receipt }),
         });
         const data = await res.json();
         if (!data.ok) return alert(data.error || "Хато");
@@ -3414,8 +3418,8 @@
       try {
         await fetch("/api/topup-cancel", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ topupId: activeTopup.topupId, tgId: tg?.initDataUnsafe?.user?.id || "" }),
+          headers: { "Content-Type": "application/json", "x-telegram-init-data": tg?.initData || "" },
+          body: JSON.stringify({ topupId: activeTopup.topupId }),
         });
       } catch (_) {}
       renderCancelledTopup(amt);
@@ -3475,14 +3479,14 @@
 
       box.innerHTML = `
         <div class="res-top">
-          <div class="badge ${bad ? 'err' : ''}">${ok ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : bad ? "⚠️ " + (r.message || "Лимит ё рад") : "⏳ Дар ҳоли иҷро"}</div>
-          ${costText ? `<div class="res-cost">${costText}</div>` : ""}
+          <div class="badge ${bad ? 'err' : ''}">${ok ? "✅ Лайкҳо бомуваффақият фиристода шуданд!" : bad ? "⚠️ " + escHtml(r.message || "Лимит ё рад") : "⏳ Дар ҳоли иҷро"}</div>
+          ${costText ? `<div class="res-cost">${escHtml(costText)}</div>` : ""}
         </div>
-        <div class="res-player"><div><b>Бозигар:</b> ${r.nickname || "—"}</div><div style="color:var(--muted);font-size:12px;">UID: <code>${order.uid}</code></div></div>
+        <div class="res-player"><div><b>Бозигар:</b> ${escHtml(r.nickname || "—")}</div><div style="color:var(--muted);font-size:12px;">UID: <code>${escHtml(order.uid)}</code></div></div>
         <div class="res-chips">
-          <span class="res-chip">🎮 Уровень: <b style="color:#fff;">${level}</b></span>
-          <span class="res-chip">🌐 Регион: <b style="color:#fff;">${region}</b></span>
-          <span class="res-chip">📦 ${order.packageText || "200 лайк • 1р."}</span>
+          <span class="res-chip">🎮 Уровень: <b style="color:#fff;">${escHtml(level)}</b></span>
+          <span class="res-chip">🌐 Регион: <b style="color:#fff;">${escHtml(region)}</b></span>
+          <span class="res-chip">📦 ${escHtml(order.packageText || "200 лайк • 1р.")}</span>
         </div>
         <div class="stats-3">
           <div class="stat-tile"><div class="k">Пеш аз лайк</div><div class="v" id="nBefore">0</div></div>
@@ -3502,7 +3506,7 @@
       clearInterval(pollTimer);
       pollTimer = setInterval(async () => {
         try {
-          const res = await fetch(`/api/status?orderId=${encodeURIComponent(orderId)}`, { cache: "no-store" });
+          const res = await fetch(`/api/status?orderId=${encodeURIComponent(orderId)}`, { cache: "no-store", headers: { "x-telegram-init-data": tg?.initData || "" } });
           const data = await res.json();
           if (data.ok && data.order) {
             renderOrder(data.order);
@@ -3525,17 +3529,6 @@
         metaEl.textContent = `LVL ${cached.result.level || cached.result.Level || "—"} · ❤️ ${cached.result.likesAfter ?? "—"}`;
         preview.classList.add("show");
       }
-      try {
-        const res = await fetch(`/api/player?uid=${encodeURIComponent(uid)}&server_name=${encodeURIComponent(region)}`, { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        const nick = data.nickname || data.PlayerNickname || data.name;
-        if (data.ok && nick) {
-          nickEl.textContent = nick;
-          metaEl.textContent = `LVL ${data.level ?? data.Level ?? "—"} · ❤️ ${data.likes ?? data.Likes ?? "—"}`;
-          preview.classList.add("show");
-        }
-      } catch (_) {}
     }
 
     document.getElementById("uid").addEventListener("input", () => { clearTimeout(lookupTimer); lookupTimer = setTimeout(lookupPlayerPreview, 450); });
@@ -3582,7 +3575,7 @@
       } catch (err) {
         const box = document.getElementById("statusBox");
         box.style.display = "block";
-        box.innerHTML = `<div class="badge err">⚠️ ${err.message}</div>`;
+        box.innerHTML = `<div class="badge err">⚠️ ${escHtml(err.message)}</div>`;
       } finally {
         btn.disabled = false;
         btn.textContent = "Фиристодани фармоиш";
