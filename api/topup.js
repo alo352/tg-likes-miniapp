@@ -1,24 +1,49 @@
+import crypto from "crypto";
 import { getDb } from "./_firebase.js";
+import { getVerifiedTgUser } from "./_verifyInitData.js";
+
+const ALLOWED_METHODS = new Set(["alif", "dc", "card"]);
+const MAX_AMOUNT = 10000;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
   }
 
+  // tgId аз initData гирифта мешавад, на аз бадани дархост.
+  const tgUser = getVerifiedTgUser(req);
+  if (!tgUser?.id) {
+    return res.status(401).json({ ok: false, error: "Unauthorized" });
+  }
+
   try {
-    const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
-    const tgId = String(body.tgId || "").trim();
+    let body = req.body;
+    if (typeof body === "string") {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        body = {};
+      }
+    }
+    body = body && typeof body === "object" ? body : {};
+
+    const tgId = String(tgUser.id);
     const rawAmount = Number(body.amount || 0);
     const amount = Math.round(rawAmount * 100) / 100;
-    const method = String(body.method || "alif").trim().toLowerCase(); // "alif" | "dc"
-    const receipt = String(body.receipt || "").trim();
-    const fullName = String(body.fullName || body.username || "").trim();
+    const rawMethod = String(body.method || "alif").trim().toLowerCase();
+    const method = ALLOWED_METHODS.has(rawMethod) ? rawMethod : "alif";
+    const receipt = String(body.receipt || "").trim().slice(0, 200);
+    const username = String(tgUser.username || body.username || "").slice(0, 64);
+    const fullName = (
+      [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ").trim() ||
+      String(body.fullName || "")
+    ).slice(0, 120);
 
-    if (!tgId) {
-      return res.status(400).json({ ok: false, error: "Telegram ID ёфт нашуд" });
-    }
     if (!Number.isFinite(amount) || amount < 2) {
       return res.status(400).json({ ok: false, error: "Ҳадди ақал 2 сомонӣ" });
+    }
+    if (amount > MAX_AMOUNT) {
+      return res.status(400).json({ ok: false, error: `Ҳадди аксар ${MAX_AMOUNT} сомонӣ` });
     }
 
     const db = getDb();
@@ -29,7 +54,7 @@ export default async function handler(req, res) {
     if (!snap.exists()) {
       await userRef.set({
         tgId,
-        username: body.username || "",
+        username,
         fullName,
         balanceTjs: 0,
         limits: 0,
@@ -37,18 +62,19 @@ export default async function handler(req, res) {
       });
     }
 
-    const topupId = Math.random().toString(16).slice(2, 10);
+    const topupId = crypto.randomBytes(8).toString("hex");
     const limitsToAdd = Math.floor(amount);
     const now = Date.now();
     const expiresAt = now + 15 * 60 * 1000;
 
-    const methodLabel = method === "dc" ? "Душанбе Сити (DC)" : "Алиф (Alif)";
+    const methodLabel =
+      method === "dc" ? "Душанбе Сити (DC)" : method === "card" ? "Корт" : "Алиф (Alif)";
 
     await db.ref(`topups/${topupId}`).set({
       id: topupId,
       receiptNumber: `PP-${topupId}`,
       tgId,
-      username: body.username || "",
+      username,
       fullName,
       method,
       methodLabel,
@@ -62,11 +88,9 @@ export default async function handler(req, res) {
 
     await userRef.update({
       lastTopupId: topupId,
-      username: body.username || prevUser.username || "",
+      username: username || prevUser.username || "",
       fullName: fullName || prevUser.fullName || "",
     });
-
-    // Паёми пешакӣ ба админ хомӯш шуд — пас аз чек дар webhook.js 1 дархост меравад.
 
     return res.status(200).json({
       ok: true,
